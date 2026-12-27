@@ -13,6 +13,12 @@
   .cell.protected.breached{box-shadow:inset 0 0 0 2px var(--error)}
   .cell.protected.breached .target-count{background:var(--error)}
   #protected-left.breached{color:var(--error)}
+  .cell.cargo::before{content:"";position:absolute;width:90%;aspect-ratio:1;border:2px solid var(--ink);border-radius:50%;pointer-events:none;z-index:1}
+  .cell.cargo.flash::before{border-color:var(--error)}
+  .cell.destination{border:2px solid var(--success)}
+  .destination-flag{position:absolute;left:2px;top:2px;font-size:15px;line-height:1;color:var(--success);font-weight:900;pointer-events:none;z-index:2}
+  #delivery-status[data-state="arrived"]{color:var(--success)}
+  #delivery-status[data-state="lost"]{color:var(--error)}
   .cell.target{box-shadow:inset 0 0 0 2px var(--mark)}
   .target-count{position:absolute;top:3px;right:3px;min-width:7px;min-height:7px;border-radius:2px;background:var(--mark);color:var(--surface);font-size:11px;font-weight:800;line-height:15px;padding:0 3px;pointer-events:none}
   .cell.nearby{box-shadow:none}
@@ -55,6 +61,7 @@
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
+  .rule-row[data-rule="delivery"] .rule-icon{color:var(--ink);font-size:20px}
   .rule-row[data-rule="protection"] .rule-icon{border:2px solid var(--protect);border-radius:3px;color:var(--protect)}
   .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}

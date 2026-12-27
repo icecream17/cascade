@@ -16,7 +16,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -34,7 +34,13 @@ export function validateLevel(level) {
       protectedCells.some(cell => !integer(cell) || cell < 0 || cell >= width * height || targets.some(t => t.cell === cell))) {
     throw new Error('Invalid protected cells: ' + id);
   }
-  if (!Array.isArray(collections) || (!targets.length && !collections.length) ||
+  if (delivery !== undefined && (!delivery || typeof delivery !== 'object' ||
+      !integer(delivery.start) || !integer(delivery.destination) ||
+      [delivery.start,delivery.destination].some(cell => cell < 0 || cell >= width * height) ||
+      delivery.start === delivery.destination)) {
+    throw new Error('Invalid delivery goal: ' + id);
+  }
+  if (!Array.isArray(collections) || (!targets.length && !collections.length && !delivery) ||
       new Set(collections.map(goal => goal.shape)).size !== collections.length ||
       collections.some(({shape,count,mode = 'at-least'}) => !shapes.includes(shape) || !integer(count) || count < 1 || !['at-least','exact'].includes(mode))) {
     throw new Error('Invalid level collection goals: ' + id);
@@ -78,10 +84,10 @@ export function matched({width,height}, board) {
   return hits;
 }
 
-export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0);
+export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination);
 // Exact goals keep decrementing below zero; this is irrecoverable.
 // At-least goals always stop at zero, so old puzzle behavior is unchanged.
-export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0;
+export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null;
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -91,9 +97,10 @@ export function medalFor(level, moves) {
   return null;
 }
 
-function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells) {
+function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells, delivery) {
   return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves,
-    ...(breachedCells ? {breachedCells: [...breachedCells]} : {})};
+    ...(breachedCells ? {breachedCells: [...breachedCells]} : {}),
+    ...(delivery ? {delivery: {...delivery}} : {})};
 }
 
 // Seed algorithm v1: preserve test level 1's original board and initial 200
@@ -101,7 +108,7 @@ function snapshot(board, used, remaining, collectionRemaining, moves, breachedCe
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = []} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery} = level;
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const hasHeavy = shapes.includes('trapezoid');
   const r = rng(seed), board = [];
@@ -127,7 +134,8 @@ export function createGame(level) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0, protectedCells.length ? new Set() : undefined);
+    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0, protectedCells.length ? new Set() : undefined,
+      delivery ? {cell:delivery.start,destination:delivery.destination} : undefined);
   }
   function step(state, i, j, {recordWaves = true} = {}) {
     if (!adjacent(level, i, j) || solved(state) || failed(state) || state.moves >= level.medals.bronze ||
@@ -135,6 +143,13 @@ export function createGame(level) {
     const b = state.board.slice(), used = state.used.slice(), remaining = state.remaining.slice();
     const collectionRemaining = state.collectionRemaining.slice();
     const breachedCells = protectedCells.length ? new Set(state.breachedCells) : undefined;
+    const cargo = delivery ? {...state.delivery} : undefined;
+    // The mark identifies one particular moving piece, not all pieces
+    // of this shape. A legal swap can carry it without matching it.
+    if (cargo) {
+      if (cargo.cell === i) cargo.cell = j;
+      else if (cargo.cell === j) cargo.cell = i;
+    }
     [b[i],b[j]] = [b[j],b[i]];
     let hits = matched(level,b);
     if (!hits.size) return null;
@@ -148,7 +163,7 @@ export function createGame(level) {
     while (hits.size) {
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
-      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells) : null;
+      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo) : null;
       const targetHits = recordWaves ? new Set() : null;
       for (const target of targets) {
         if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
@@ -169,6 +184,9 @@ export function createGame(level) {
           collectionRemaining[index]--;
         }
       }
+      // Clearing the cargo loses it irreversibly. Even if a later refill
+      // has the same shape, it is a different physical piece.
+      if (cargo && hits.has(cargo.cell)) cargo.cell = null;
       const fallingHeavy = hasHeavy && !impactWave ? new Set() : null;
       for (let col = 0; col < width; col++) {
         let write = height - 1;
@@ -181,13 +199,14 @@ export function createGame(level) {
             if (fallingHeavy && b[cell] === 'trapezoid' && write > row && write < height - 1) {
               fallingHeavy.add(landing);
             }
+            if (cargo?.cell === cell) cargo.cell = landing;
             b[landing] = b[cell];
             write--;
           }
         }
         while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
       }
-      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells),
+      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo),
         ...(impactWave ? {kind:'impact',impactSources} : {})});
       if (fallingHeavy?.size) {
         impactSources = fallingHeavy;
@@ -199,7 +218,7 @@ export function createGame(level) {
         hits = matched(level,b);
       }
     }
-    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells),waves,waveCount};
+    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo),waves,waveCount};
   }
   function legalSwaps(state) {
     if (solved(state) || failed(state) || state.moves >= level.medals.bronze) return [];

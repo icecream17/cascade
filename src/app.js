@@ -81,6 +81,11 @@ function makeBoard() {
     const shape = element('span','shape'), count = element('span','target-count');
     count.setAttribute('aria-hidden','true');
     button.append(shape,count);
+    if (level.delivery?.destination === i) {
+      const flag = element('span','destination-flag','⚑');
+      flag.setAttribute('aria-hidden','true');
+      button.append(flag);
+    }
     return {button,shape,count};
   });
   $('board').replaceChildren(...cells.map(cell => cell.button));
@@ -104,12 +109,16 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     const nearby = remaining > 0 && targetByCell.get(i)?.mode === 'nearby';
     const protectedCell = protectedSet.has(i);
     const breached = view.breachedCells?.includes(i);
+    const cargo = view.delivery?.cell === i;
+    const destination = view.delivery?.destination === i;
     shape.dataset.kind = view.board[i];
     count.hidden = remaining === 0 && !protectedCell;
     count.textContent = protectedCell ? (breached ? '!' : '◆') : nearby
       ? (remaining > 1 ? String(remaining) + '+' : '+')
       : (layered && remaining ? String(remaining) : '');
     button.classList.toggle('target',remaining > 0);
+    button.classList.toggle('cargo',cargo);
+    button.classList.toggle('destination',destination);
     button.classList.toggle('protected',protectedCell);
     button.classList.toggle('breached',Boolean(breached));
     button.classList.toggle('layered',remaining > 1);
@@ -120,7 +129,8 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     button.classList.toggle('impact-hit',impactSources.size > 0 && hits.has(i));
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
       (remaining ? ', '+remaining+' '+(nearby ? (remaining === 1 ? 'bubble' : 'bubbles') : (remaining === 1 ? 'layer' : 'layers'))+' left' : '')+
-      (protectedCell ? (breached ? ', protection broken' : ', protected tile') : ''));
+      (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
+      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
@@ -142,6 +152,15 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     const left = targets.reduce((sum,t)=>sum+view.remaining[t.cell],0);
     $(id).hidden = !total;
     $(id).textContent = label + ': ' + (total-left) + '/' + total;
+  }
+  $('delivery-status').hidden = !view.delivery;
+  if (view.delivery) {
+    const {cell,destination} = view.delivery;
+    $('delivery-status').textContent = 'Cargo: ' + (cell === null ? 'lost' : cell === destination ? 'at flag' : 'en route');
+    $('delivery-status').dataset.state = cell === null ? 'lost' : cell === destination ? 'arrived' : 'moving';
+  } else {
+    $('delivery-status').textContent = '';
+    delete $('delivery-status').dataset.state;
   }
   $('protected-left').hidden = !protectedSet.size;
   const intact = protectedSet.size - (view.breachedCells?.length ?? 0);
@@ -181,7 +200,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -194,6 +213,8 @@ function renderSpecialRules(config) {
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.');
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.');
+  if (config.delivery)
+    addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.');
   if (config.protectedCells?.length)
     addRule('protection','Protected tiles','Never clear a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.');
   if (config.shapes.includes('trapezoid'))
@@ -218,6 +239,7 @@ function selectLevel(id) {
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
   if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
     layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
+  if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
   if (protectedSet.size) instructions.push('Keep every protected tile intact.');
   const goals = level.collections ?? [];
   if (goals.length) {
@@ -290,6 +312,7 @@ async function choose(i) {
   } else if (failed(state)) {
     const over = (level.collections ?? []).filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
     const reasons = [];
+    if (state.delivery?.cell === null) reasons.push('The cargo was cleared');
     if (state.breachedCells?.length) reasons.push('A protected tile was cleared');
     if (over.length) reasons.push('Too many ' + over.join(' and '));
     say(reasons.join('. ') + '. Reset to try again.');

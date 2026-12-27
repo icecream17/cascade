@@ -24,6 +24,19 @@ function evaluateImmediate(level,state,[i,j]) {
     if (goal.mode === 'exact' && count > remaining) unsafe = true;
     progress += Math.min(remaining,count) / 3;
   }
+  if (state.delivery) {
+    const {cell,destination} = state.delivery;
+    const swapped = cell === i ? j : cell === j ? i : cell;
+    const distance = p => Math.abs(p % level.width - destination % level.width) +
+      Math.abs(Math.floor(p/level.width)-Math.floor(destination/level.width));
+    if (hits.has(swapped)) unsafe = true;
+    else {
+      const drop = [...hits].filter(hit=>hit>swapped&&hit%level.width===swapped%level.width).length;
+      // Can predict the drop from the immediate clear, but not the subsequent
+      // matches, refills or impacts. Prefer visible transport progress.
+      progress += distance(cell)-distance(swapped+drop*level.width);
+    }
+  }
   return {unsafe,progress};
 }
 

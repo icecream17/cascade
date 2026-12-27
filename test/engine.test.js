@@ -5,7 +5,7 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six,seven,eight] = LEVELS;
+const [one,two,three,four,five,six,seven,eight,nine] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -16,6 +16,22 @@ function play(level, path) {
     state = result.state;
     assert.equal(matched(level,state.board).size,0);
     assert.deepEqual(game.step(before,...move,{recordWaves:false}).state,state);
+    if (before.delivery) {
+      let tracked=before.delivery.cell;
+      const shape=before.board[tracked];
+      if (tracked===move[0]) tracked=move[1];
+      else if (tracked===move[1]) tracked=move[0];
+      for (const wave of result.waves) {
+        assert.equal(wave.before.delivery.cell,tracked);
+        if(tracked!==null){
+          if(wave.hits.has(tracked)) tracked=null;
+          else tracked+=level.width*[...wave.hits].filter(cell=>cell>tracked&&cell%level.width===tracked%level.width).length;
+        }
+        assert.equal(wave.after.delivery.cell,tracked);
+        if(tracked!==null) assert.equal(wave.after.board[tracked],shape);
+      }
+      assert.equal(state.delivery.cell,tracked);
+    }
     for (const wave of result.waves) {
       const expected = new Set();
       for (const [cell,remaining] of wave.before.remaining.entries()) {
@@ -456,4 +472,69 @@ test('level 8 combines established rules and each special ability independently 
   assert.equal(impact.before.remaining[20],1);
   assert.equal(impact.after.remaining[20],0);
   assert(solved(play(eight,eight.solution)));
+});
+
+test('level 9 transport minimum is three moves, with two routes and deliberate lateral movement',()=>{
+  const result=search(nine,3);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.cargoLost]),[[9,0,3],[77,0,12],[502,2,117]]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(nine.solution)));
+  const game=createGame(nine), initial=game.start();
+  assert(!solved(initial));
+  assert.equal(initial.delivery.cell,2);
+  assert.equal(initial.delivery.destination,21);
+  assert.equal(initial.board[2],'square');
+  let state=initial;
+  const locations=[];
+  for(const move of nine.solution){
+    const result=game.step(state,...move);
+    state=result.state;locations.push(state.delivery.cell);
+    assert.equal(state.board[state.delivery.cell],'square');
+  }
+  assert.deepEqual(locations,[1,6,21]);
+  assert(solved(state));
+  assert.deepEqual(game.legalSwaps(state),[]);
+  assert.deepEqual(game.start(),initial);
+  assert.deepEqual(initial.delivery,{cell:2,destination:21});
+  assert.throws(()=>validateLevel({...nine,delivery:{start:2,destination:2}}));
+  assert.throws(()=>validateLevel({...nine,delivery:{start:25,destination:21}}));
+  assert.throws(()=>validateLevel({...nine,delivery:{start:2,destination:-1}}));
+  assert.throws(()=>validateLevel({...nine,delivery:null}));
+  assert.throws(()=>validateLevel({...nine,delivery:undefined}));
+});
+
+test('cargo can be destroyed immediately or later in the same cascade and never reappears',()=>{
+  const game=createGame(nine),initial=game.start();
+  const direct=game.step(initial,12,17),late=game.step(initial,11,12);
+  assert.deepEqual(direct.waves.map(w=>w.after.delivery.cell),[null]);
+  assert.deepEqual(late.waves.map(w=>w.after.delivery.cell),[7,null]);
+  assert(failed(direct.state)&&failed(late.state));
+  for(const state of [direct.state,late.state]){
+    assert.equal(state.delivery.cell,null);
+    assert(!solved(state));
+    assert.deepEqual(game.legalSwaps(state),[]);
+    assert.equal(game.step(state,1,2),null);
+  }
+  assert.deepEqual(game.start(),initial);
+  // Impact destruction is also a clear, even though it isn't a match.
+  const fixture={...seven,delivery:{start:14,destination:24}};
+  const heavy=createGame(fixture),impact=heavy.step(heavy.start(),6,10);
+  assert.equal(impact.waves[0].after.delivery.cell,14);
+  assert.equal(impact.waves[1].kind,'impact');
+  assert.equal(impact.state.delivery.cell,null);
+  assert(failed(impact.state));
+});
+
+test('a cargo temporarily at the flag but destroyed before settling does not win',()=>{
+  const game=createGame(nine);
+  let state=game.start();
+  for(const move of [[16,21],[18,23],[8,9],[14,19],[6,7],[14,19]]) {
+    state=game.step(state,...move).state;
+    assert(!solved(state)&&!failed(state));
+  }
+  const result=game.step(state,21,22);
+  assert(result.waves.some(w=>solved(w.after)));
+  assert.equal(result.state.delivery.cell,null);
+  assert(failed(result.state));
+  assert(!solved(result.state));
+  assert.equal(matched(nine,result.state.board).size,0);
 });
