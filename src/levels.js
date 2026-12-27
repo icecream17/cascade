@@ -83,7 +83,16 @@ export const LEVELS = [
     solution: [[20,21],[15,16],[21,27]],
   },
   {
-    id: 'test-11', revision: 1, title: 'test level 11',
+    id: 'frost-intro', revision: 1, title: 'test level 11',
+    width: 5, height: 5, seed: 12, shapes: [...CLASSIC_SHAPES],
+    targets: [], frostedCells: [17,18,19,22,23,24],
+    medals: {gold:3,silver:5,bronze:10},
+    solution: [[11,12],[18,23],[21,22]],
+  },
+  {
+    // Formerly displayed as test level 11. Retain its stable ID, seed,
+    // revision and medal thresholds so players keep their personal bests.
+    id: 'test-11', revision: 1, title: 'test level 12',
     width: 5, height: 5, seed: 42, shapes: ['circle','square','triangle','trapezoid'],
     targets: [16,24].map(cell => ({cell,hits:1,mode:'nearby'})),
     delivery: {start:2,destination:23},

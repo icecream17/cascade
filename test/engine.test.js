@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
+import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six,seven,eight,nine,ten,eleven] = LEVELS;
+const [one,two,three,four,five,six,seven,eight,nine,ten,eleven,twelve] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -16,6 +16,23 @@ function play(level, path) {
     state = result.state;
     assert.equal(matched(level,state.board).size,0);
     assert.deepEqual(game.step(before,...move,{recordWaves:false}).state,state);
+    if (before.frostedCells) {
+      // Independently track every surviving frost coating by its identity.
+      let coat=new Set(before.frostedCells.map(i=>i===move[0]?move[1]:i===move[1]?move[0]:i));
+      for(const wave of result.waves) {
+        assert.deepEqual(new Set(wave.before.frostedCells),coat);
+        const next=new Set();
+        for(const cell of coat) if(!wave.hits.has(cell)){
+          const drop=[...wave.hits].filter(hit=>hit>cell&&hit%level.width===cell%level.width).length;
+          const landing=cell+drop*level.width;
+          next.add(landing);
+          assert.equal(wave.before.board[cell],wave.after.board[landing]);
+        }
+        assert.deepEqual(new Set(wave.after.frostedCells),next);
+        coat=next;
+      }
+      assert.deepEqual(new Set(state.frostedCells),coat);
+    }
     if (before.delivery) {
       let tracked=before.delivery.cell;
       const shape=before.board[tracked];
@@ -592,21 +609,21 @@ test('level 10 geometry forces each bubble to be popped by an indirect horizonta
   assert.deepEqual(popped,new Set([24,29]));
 });
 
-test('level 11 cargo, bubbles and heavy impacts interact without new rules',()=>{
-  const result=search(eleven,4);
+test('level 12 cargo, bubbles and heavy impacts interact without new rules',()=>{
+  const result=search(twelve,4);
   assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.cargoLost]),[[6,0,1],[31,0,14],[157,0,86],[854,5,374]]);
-  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(eleven.solution)));
-  const ordinary={...eleven,shapes:[...CLASSIC_SHAPES]}, plain=createGame(ordinary), heavy=createGame(eleven);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(twelve.solution)));
+  const ordinary={...twelve,shapes:[...CLASSIC_SHAPES]}, plain=createGame(ordinary), heavy=createGame(twelve);
   const rename=board=>board.map(x=>x==='trapezoid'?'star':x);
   assert.deepEqual(rename(heavy.start().board),plain.start().board);
-  for(let col=0;col<eleven.width;col++)for(let i=0;i<200;i++){
+  for(let col=0;col<twelve.width;col++)for(let i=0;i<200;i++){
     assert.equal(rename([heavy.refillAt(col,i)])[0],plain.refillAt(col,i));
   }
   assert.deepEqual(search(ordinary,5).counts.map(c=>c.winning),[0,0,0,0,14]);
-  assert.equal(search({...eleven,targets:[]},4).counts.at(-1).winning,11);
-  const opening=heavy.step(heavy.start(),...eleven.solution[0]);
+  assert.equal(search({...twelve,targets:[]},4).counts.at(-1).winning,11);
+  const opening=heavy.step(heavy.start(),...twelve.solution[0]);
   assert.deepEqual(opening.waves[0].targetHits,new Set([24]));
-  const second=heavy.step(opening.state,...eleven.solution[1]);
+  const second=heavy.step(opening.state,...twelve.solution[1]);
   const impact=second.waves[1];
   assert.equal(impact.kind,'impact');
   assert.equal(impact.before.delivery.cell,7);
@@ -615,5 +632,34 @@ test('level 11 cargo, bubbles and heavy impacts interact without new rules',()=>
   assert(!impact.hits.has(16),'bubble is popped indirectly by the same impact that moves the cargo');
   assert.deepEqual(second.state.remaining.filter(Boolean),[]);
   assert(!solved(second.state),'both bubbles popped, but cargo still in transit');
-  assert(solved(play(eleven,eleven.solution)));
+  assert(solved(play(twelve,twelve.solution)));
+});
+
+test('level 11 frost intro has a three-move minimum and eight gold routes',()=>{
+  const result=search(eleven,3);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[9,0],[87,0],[753,8]]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(eleven.solution)));
+  const game=createGame(eleven),initial=game.start(),frost=new Set(initial.frostedCells);
+  assert.deepEqual([...frost].filter(i=>!frostExposed(eleven,frost,i)),[23,24]);
+  const pair=[18,23],swap=initial.board.slice();
+  [swap[18],swap[23]]=[swap[23],swap[18]];
+  assert(matched(eleven,swap).size>0,'without frost the swap would create a match');
+  assert.equal(game.step(initial,...pair),null);
+  assert(!game.legalSwaps(initial).some(m=>m.join(',')===pair.join(',')));
+  const first=game.step(initial,11,12);
+  assert.deepEqual(new Set(first.state.frostedCells),new Set([18,19,23,24]));
+  assert(frostExposed(eleven,new Set(first.state.frostedCells),23));
+  assert(!frostExposed(eleven,new Set(first.state.frostedCells),24));
+  const second=game.step(first.state,...pair);
+  assert(second,'the formerly trapped swap is now allowed');
+  assert.deepEqual(new Set(second.state.frostedCells),new Set([23,24]));
+  assert(second.state.frostedCells.every(i=>frostExposed(eleven,new Set(second.state.frostedCells),i)));
+  assert(solved(game.step(second.state,21,22).state));
+  assert.deepEqual(game.start(),initial);
+  assert(!frostExposed(eleven,new Set([4,3,9]),4),'outside board and row wrap are not exposure');
+  assert(!frostExposed(eleven,new Set([24,19,23]),24),'diagonal neighbor is not exposure');
+  assert(frostExposed(eleven,new Set([24,19]),24));
+  assert.throws(()=>validateLevel({...eleven,frostedCells:[24,24]}));
+  assert.throws(()=>validateLevel({...eleven,frostedCells:[25]}));
+  assert.throws(()=>validateLevel({...eleven,frostedCells:[]}));
 });

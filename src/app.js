@@ -1,4 +1,4 @@
-import {createGame, validateLevel, adjacent, solved, failed, medalFor} from './engine.js';
+import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed} from './engine.js';
 import {LEVELS} from './levels.js';
 import {createProgress} from './progress.js';
 
@@ -88,7 +88,12 @@ function makeBoard() {
       flag.setAttribute('aria-hidden','true');
       button.append(flag);
     }
-    return {button,shape,count};
+    const frostBadge = level.frostedCells?.length ? element('span','frost-badge') : null;
+    if (frostBadge) {
+      frostBadge.setAttribute('aria-hidden','true');
+      button.append(frostBadge);
+    }
+    return {button,shape,count,frostBadge};
   });
   $('board').replaceChildren(...cells.map(cell => cell.button));
   const columns = [];
@@ -106,13 +111,20 @@ function makeBoard() {
 function draw(view = state, hits = new Set(), targetHits = new Set(), impactSources = new Set()) {
   const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
   const layered = level.targets.some(target => target.hits > 1);
-  cells.forEach(({button,shape,count},i) => {
+  const frost = view.frostedCells ? new Set(view.frostedCells) : undefined;
+  cells.forEach(({button,shape,count,frostBadge},i) => {
     const remaining = view.remaining[i];
     const nearby = remaining > 0 && targetByCell.get(i)?.mode === 'nearby';
     const protectedCell = protectedSet.has(i);
     const breached = view.breachedCells?.includes(i);
     const cargo = view.delivery?.cell === i;
     const destination = view.delivery?.destination === i;
+    const frosted = frost?.has(i) ?? false;
+    const trapped = frosted && !frostExposed(level,frost,i);
+    if (frostBadge) {
+      frostBadge.hidden = !frosted;
+      frostBadge.textContent = trapped ? '❅×' : '❅';
+    }
     shape.dataset.kind = view.board[i];
     count.hidden = remaining === 0 && !protectedCell;
     count.textContent = protectedCell ? (breached ? '!' : '◆') : nearby
@@ -120,6 +132,8 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       : (layered && remaining ? String(remaining) : '');
     button.classList.toggle('target',remaining > 0);
     button.classList.toggle('cargo',cargo);
+    button.classList.toggle('frosted',frosted);
+    button.classList.toggle('frost-trapped',trapped);
     button.classList.toggle('destination',destination);
     button.classList.toggle('protected',protectedCell);
     button.classList.toggle('breached',Boolean(breached));
@@ -134,7 +148,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
       (remaining ? ', '+remaining+' '+(nearby ? (remaining === 1 ? 'bubble' : 'bubbles') : (remaining === 1 ? 'layer' : 'layers'))+' left' : '')+
       (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
-      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : ''));
+      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
@@ -157,6 +171,10 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     $(id).hidden = !total;
     $(id).textContent = label + ': ' + (total-left) + '/' + total;
   }
+  $('frost-status').hidden = !view.frostedCells;
+  if (view.frostedCells) $('frost-status').textContent =
+    'Frost: '+(level.frostedCells.length-view.frostedCells.length)+'/'+level.frostedCells.length;
+  else $('frost-status').textContent = '';
   $('delivery-status').hidden = !view.delivery;
   if (view.delivery) {
     const {cell,destination} = view.delivery;
@@ -249,7 +267,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -262,6 +280,8 @@ function renderSpecialRules(config) {
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.');
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.');
+  if (config.frostedCells?.length)
+    addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.');
   if (config.delivery)
     addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.');
   if (config.protectedCells?.length)
@@ -288,6 +308,7 @@ function selectLevel(id) {
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
   if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
     layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
+  if (level.frostedCells?.length) instructions.push('Clear every frost-coated piece.');
   if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
   if (protectedSet.size) instructions.push('Keep every protected tile intact.');
   const goals = level.collections ?? [];
@@ -311,6 +332,12 @@ function selectLevel(id) {
 }
 async function choose(i) {
   if (busy || dead || solved(state) || failed(state) || state.moves >= level.medals.bronze) return;
+  if (state.frostedCells && !frostExposed(level,new Set(state.frostedCells),i)) {
+    selected = -1;
+    say('Trapped by frost. Expose an edge first. Move not counted.');
+    draw();
+    return;
+  }
   if (selected === i) {
     selected = -1;
     say('Select a shape.');

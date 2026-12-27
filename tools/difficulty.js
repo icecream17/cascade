@@ -24,6 +24,11 @@ function evaluateImmediate(level,state,[i,j]) {
     if (goal.mode === 'exact' && count > remaining) unsafe = true;
     progress += Math.min(remaining,count) / 3;
   }
+  // Frost travels with swapped pieces; its removal is immediately visible.
+  if (state.frostedCells) {
+    const frost = new Set(state.frostedCells.map(cell => cell === i ? j : cell === j ? i : cell));
+    progress += [...hits].filter(cell => frost.has(cell)).length / 3;
+  }
   if (state.delivery) {
     const {cell,destination} = state.delivery;
     const swapped = cell === i ? j : cell === j ? i : cell;

@@ -46,3 +46,18 @@ test('revising the heart puzzle resets only its previous revision medal', () => 
   assert(progress.record(four,3));
   assert.deepEqual([one,two,three,four].map(createProgress(storage,LEVELS).best),[3,6,7,3]);
 });
+
+test('former level 11 keeps its best when displayed as level 12, new opener starts unplayed',()=>{
+  const values=new Map([['cascade:best:v1',JSON.stringify({'test-11@1':4,'test-10@1':3})]]);
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const progress=createProgress(storage,LEVELS);
+  const [opener,former]=LEVELS.slice(-2);
+  assert.equal(opener.title,'test level 11');
+  assert.equal(former.title,'test level 12');
+  assert.equal(former.id,'test-11');
+  assert.equal(progress.best(opener),null);
+  assert.equal(progress.best(former),4);
+  assert(progress.record(opener,3));
+  assert.equal(createProgress(storage,LEVELS).best(former),4);
+  assert.equal(createProgress(storage,LEVELS).best(opener),3);
+});
