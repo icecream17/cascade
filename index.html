@@ -32,6 +32,10 @@
   .shape[data-kind="square"]{border-radius:10%;background:#ee8053}
   .shape[data-kind="triangle"]{background:#53b875;clip-path:polygon(50% 0,100% 96%,0 96%)}
   .shape[data-kind="star"]{background:#c089e6;clip-path:polygon(50% 0,63% 35%,100% 38%,72% 62%,81% 100%,50% 77%,19% 100%,28% 62%,0 38%,37% 35%)}
+  .shape[data-kind="heart"]{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23d95b97' d='M50 91 12 54C-10 32 3 7 27 7 37 7 45 12 50 21 55 12 63 7 73 7 97 7 110 32 88 54Z'/%3E%3C/svg%3E")}
+  #collection-goals:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .collection-goal{display:inline-flex;gap:4px;align-items:center}
+  .goal-icon{width:16px}
   .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{display:grid;justify-items:center;gap:2px;padding:3px}
   .queue .shape{width:15px}
@@ -80,9 +84,9 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
+    <p id="swap-rule" class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span></div>
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span><span id="collection-goals" hidden></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
@@ -98,7 +102,12 @@
 </main>
 <script>(() => {
   // src/engine.js
-  var SHAPES = ["circle", "square", "triangle", "star"];
+  var CLASSIC_SHAPES = Object.freeze(["circle", "square", "triangle", "star"]);
+  var SHAPES = Object.freeze([...CLASSIC_SHAPES, "heart"]);
+  var ORTHOGONAL = [[1, 0], [0, 1]];
+  var HEART_DIRECTIONS = [...ORTHOGONAL, [-1, 1]];
+  var directionsFor = (shape) => shape === "heart" ? HEART_DIRECTIONS : ORTHOGONAL;
+  var inBounds = (x, y, width, height) => x >= 0 && x < width && y >= 0 && y < height;
   function rng(seed) {
     let s = seed >>> 0;
     return () => {
@@ -107,13 +116,16 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape))) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
     }
-    if (!Array.isArray(targets) || !targets.length || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
+    if (!Array.isArray(targets) || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
       throw new Error("Invalid level targets: " + id);
+    }
+    if (!Array.isArray(collections) || !targets.length && !collections.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count }) => !shapes.includes(shape) || !integer(count) || count < 1)) {
+      throw new Error("Invalid level collection goals: " + id);
     }
     if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair))) {
       throw new Error("Invalid level medal thresholds or solution: " + id);
@@ -133,20 +145,19 @@
     const hits = /* @__PURE__ */ new Set();
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const i = y * width + x, shape = board[i];
-      if (x <= width - 3 && board[i + 1] === shape && board[i + 2] === shape) {
-        hits.add(i);
-        hits.add(i + 1);
-        hits.add(i + 2);
-      }
-      if (y <= height - 3 && board[i + width] === shape && board[i + 2 * width] === shape) {
-        hits.add(i);
-        hits.add(i + width);
-        hits.add(i + 2 * width);
+      for (const [dx, dy] of directionsFor(shape)) {
+        if (!inBounds(x + 2 * dx, y + 2 * dy, width, height)) continue;
+        const delta = dx + dy * width;
+        if (board[i + delta] === shape && board[i + 2 * delta] === shape) {
+          hits.add(i);
+          hits.add(i + delta);
+          hits.add(i + 2 * delta);
+        }
       }
     }
     return hits;
   }
-  var solved = (state2) => state2.remaining.every((hits) => hits === 0);
+  var solved = (state2) => state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0);
   var hitsLeft = (state2) => state2.remaining.reduce((sum, hits) => sum + hits, 0);
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -155,15 +166,20 @@
     }
     return null;
   }
-  function snapshot(board, used, remaining, moves) {
-    return { board: board.slice(), used: used.slice(), remaining: remaining.slice(), moves };
+  function snapshot(board, used, remaining, collectionRemaining, moves) {
+    return { board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves };
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets } = level2;
+    const { width, height, seed, shapes, targets, collections = [] } = level2;
+    const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
     const r = rng(seed), board = [];
     for (let i = 0; i < width * height; i++) {
-      const allowed = shapes.filter((shape) => !(i % width >= 2 && board[i - 1] === shape && board[i - 2] === shape) && !(i >= 2 * width && board[i - width] === shape && board[i - 2 * width] === shape));
+      const x = i % width, y = Math.floor(i / width);
+      const allowed = shapes.filter((shape) => !directionsFor(shape).some(([dx, dy]) => {
+        const delta = dx + dy * width;
+        return inBounds(x - 2 * dx, y - 2 * dy, width, height) && board[i - delta] === shape && board[i - 2 * delta] === shape;
+      }));
       board.push(allowed[r() % allowed.length]);
     }
     const streams = Array.from({ length: width }, (_, col) => ({
@@ -179,11 +195,12 @@
     function start() {
       const remaining = Array(width * height).fill(0);
       for (const { cell, hits } of targets) remaining[cell] = hits;
-      return snapshot(board, Array(width).fill(0), remaining, 0);
+      return snapshot(board, Array(width).fill(0), remaining, collections.map((goal) => goal.count), 0);
     }
     function step(state2, i, j, { recordWaves = true } = {}) {
       if (!adjacent(level2, i, j) || solved(state2) || state2.moves >= level2.medals.bronze || state2.board[i] === state2.board[j]) return null;
       const b = state2.board.slice(), used = state2.used.slice(), remaining = state2.remaining.slice();
+      const collectionRemaining = state2.collectionRemaining.slice();
       [b[i], b[j]] = [b[j], b[i]];
       let hits = matched(level2, b);
       if (!hits.size) return null;
@@ -191,13 +208,17 @@
       let waveCount = 0;
       while (hits.size) {
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
-        const before = recordWaves ? snapshot(b, used, remaining, moves) : null;
+        const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves) : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
         for (const target of targets) {
           if (remaining[target.cell] > 0 && targetHit(level2, target, hits)) {
             remaining[target.cell]--;
             if (recordWaves) targetHits.add(target.cell);
           }
+        }
+        if (collectionIndex.size) for (const cell of hits) {
+          const index = collectionIndex.get(b[cell]);
+          if (index !== void 0 && collectionRemaining[index] > 0) collectionRemaining[index]--;
         }
         for (let col = 0; col < width; col++) {
           let write = height - 1;
@@ -207,10 +228,10 @@
           }
           while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
         }
-        if (recordWaves) waves.push({ before, hits, targetHits, after: snapshot(b, used, remaining, moves) });
+        if (recordWaves) waves.push({ before, hits, targetHits, after: snapshot(b, used, remaining, collectionRemaining, moves) });
         hits = matched(level2, b);
       }
-      return { state: snapshot(b, used, remaining, moves), waves, waveCount };
+      return { state: snapshot(b, used, remaining, collectionRemaining, moves), waves, waveCount };
     }
     function legalSwaps(state2) {
       if (solved(state2) || state2.moves >= level2.medals.bronze) return [];
@@ -237,7 +258,7 @@
       width: 5,
       height: 5,
       seed: 9,
-      shapes: [...SHAPES],
+      shapes: [...CLASSIC_SHAPES],
       targets: [0, 4, 12, 20, 24].map((cell) => ({ cell, hits: 1 })),
       medals: { gold: 3, silver: 5, bronze: 10 },
       solution: [[16, 21], [17, 22], [12, 13]]
@@ -249,7 +270,7 @@
       width: 5,
       height: 5,
       seed: 25,
-      shapes: [...SHAPES],
+      shapes: [...CLASSIC_SHAPES],
       targets: [{ cell: 6, hits: 1 }, { cell: 12, hits: 2 }, { cell: 18, hits: 1 }, { cell: 24, hits: 1 }],
       medals: { gold: 4, silver: 6, bronze: 10 },
       solution: [[11, 12], [16, 17], [13, 18], [17, 22]]
@@ -261,7 +282,7 @@
       width: 5,
       height: 5,
       seed: 67,
-      shapes: [...SHAPES],
+      shapes: [...CLASSIC_SHAPES],
       targets: [
         { cell: 0, hits: 1 },
         { cell: 4, hits: 1, mode: "nearby" },
@@ -271,6 +292,19 @@
       ],
       medals: { gold: 5, silver: 7, bronze: 12 },
       solution: [[2, 3], [15, 20], [10, 11], [16, 17], [17, 22]]
+    },
+    {
+      id: "test-4",
+      revision: 1,
+      title: "test level 4",
+      width: 5,
+      height: 5,
+      seed: 46,
+      shapes: ["circle", "square", "triangle", "heart"],
+      targets: [],
+      collections: [{ shape: "heart", count: 18 }],
+      medals: { gold: 4, silver: 6, bronze: 10 },
+      solution: [[11, 16], [15, 20], [18, 23], [5, 6]]
     }
   ];
 
@@ -325,6 +359,7 @@
   var cells;
   var upcoming;
   var targetByCell;
+  var collectionNodes;
   var selected = -1;
   var busy = false;
   var dead = false;
@@ -361,6 +396,20 @@
       card.append(element("b", null, capitalize(medal)), element("span", null, "\u2264 " + level.medals[medal] + " moves"));
       return card;
     }));
+  }
+  function makeCollectionGoals() {
+    const goals = level.collections ?? [];
+    collectionNodes = goals.map(({ shape }) => {
+      const item = element("span", "collection-goal");
+      const icon = element("span", "shape goal-icon");
+      icon.dataset.kind = shape;
+      icon.setAttribute("aria-hidden", "true");
+      const label = element("span");
+      item.append(icon, label);
+      return { item, label };
+    });
+    $("collection-goals").replaceChildren(...collectionNodes.map((goal) => goal.item));
+    $("collection-goals").hidden = !collectionNodes.length;
   }
   function makeBoard() {
     $("board").style.setProperty("--columns", level.width);
@@ -415,9 +464,14 @@
       tile.setAttribute("aria-label", label);
     }));
     $("moves").textContent = "Moves: " + view.moves + "/" + level.medals.bronze;
+    $("cleared").hidden = !level.targets.length;
     $("cleared").textContent = "Targets: " + level.targets.filter((t) => !view.remaining[t.cell]).length + "/" + level.targets.length;
     $("hits-left").hidden = !layered;
     $("hits-left").textContent = "Hits left: " + hitsLeft(view);
+    collectionNodes.forEach(({ label }, i) => {
+      const goal = level.collections[i];
+      label.textContent = capitalize(goal.shape) + "s: " + (goal.count - view.collectionRemaining[i]) + "/" + goal.count;
+    });
   }
   var say = (text) => {
     $("status").textContent = text;
@@ -440,12 +494,18 @@
     document.title = "Cascade \u2014 " + level.title;
     const hasNearby = level.targets.some((t) => t.mode === "nearby");
     const hasLayers = level.targets.some((t) => t.hits > 1);
-    $("instructions").textContent = hasNearby ? "Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells." + (hasLayers ? " Numbers show hits left." : "") : hasLayers ? "Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer." : "Clear every marked cell at least once. Marks stay on their cells when shapes fall.";
+    const instructions = [];
+    if (level.targets.length) instructions.push(hasNearby ? "Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells." + (hasLayers ? " Numbers show hits left." : "") : hasLayers ? "Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer." : "Clear every marked cell at least once. Marks stay on their cells when shapes fall.");
+    const goals = level.collections ?? [];
+    if (goals.length) instructions.push("Collect " + goals.map(({ shape, count }) => count + " " + shape + (count === 1 ? "" : "s")).join(" and ") + " by matching them anywhere on the board.");
+    $("instructions").textContent = instructions.join(" ");
+    $("swap-rule").textContent = level.shapes.includes("heart") ? "Swap neighbors to match 3+ in a row or column. Hearts also match rising diagonals (/). Invalid swaps don\u2019t count." : "Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.";
     $("solution").open = false;
     $("solution-moves").replaceChildren(...level.solution.map(([i, j]) => element("li", null, labelCell(i) + " \u2194 " + labelCell(j))));
     renderPicker();
     renderMedals();
     makeBoard();
+    makeCollectionGoals();
     reset();
   }
   async function choose(i) {

@@ -1,25 +1,25 @@
 // Each published level is a self-contained, versioned puzzle. Do not change an
 // existing seed/board/rules/targets without increasing its revision.
-import {SHAPES} from './engine.js';
+import {CLASSIC_SHAPES} from './engine.js';
 
 export const LEVELS = [
   {
     id: 'test-1', revision: 1, title: 'test level 1',
-    width: 5, height: 5, seed: 9, shapes: [...SHAPES],
+    width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES],
     targets: [0,4,12,20,24].map(cell => ({cell,hits:1})),
     medals: {gold:3,silver:5,bronze:10},
     solution: [[16,21],[17,22],[12,13]],
   },
   {
     id: 'test-2', revision: 1, title: 'test level 2',
-    width: 5, height: 5, seed: 25, shapes: [...SHAPES],
+    width: 5, height: 5, seed: 25, shapes: [...CLASSIC_SHAPES],
     targets: [{cell:6,hits:1},{cell:12,hits:2},{cell:18,hits:1},{cell:24,hits:1}],
     medals: {gold:4,silver:6,bronze:10},
     solution: [[11,12],[16,17],[13,18],[17,22]],
   },
   {
     id: 'test-3', revision: 1, title: 'test level 3',
-    width: 5, height: 5, seed: 67, shapes: [...SHAPES],
+    width: 5, height: 5, seed: 67, shapes: [...CLASSIC_SHAPES],
     targets: [
       {cell:0,hits:1}, {cell:4,hits:1,mode:'nearby'},
       {cell:12,hits:2},
@@ -27,5 +27,12 @@ export const LEVELS = [
     ],
     medals: {gold:5,silver:7,bronze:12},
     solution: [[2,3],[15,20],[10,11],[16,17],[17,22]],
+  },
+  {
+    id: 'test-4', revision: 1, title: 'test level 4',
+    width: 5, height: 5, seed: 46, shapes: ['circle','square','triangle','heart'],
+    targets: [], collections: [{shape:'heart',count:18}],
+    medals: {gold:4,silver:6,bronze:10},
+    solution: [[11,16],[15,20],[18,23],[5,6]],
   },
 ];

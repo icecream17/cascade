@@ -17,7 +17,7 @@ for (const config of LEVELS) {
   ids.add(config.id);
 }
 
-let level, game, state, cells, upcoming, targetByCell;
+let level, game, state, cells, upcoming, targetByCell, collectionNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
 
 function element(tag, className, text) {
@@ -52,6 +52,20 @@ function renderMedals() {
     card.append(element('b',null,capitalize(medal)),element('span',null,'≤ ' + level.medals[medal] + ' moves'));
     return card;
   }));
+}
+function makeCollectionGoals() {
+  const goals = level.collections ?? [];
+  collectionNodes = goals.map(({shape}) => {
+    const item = element('span','collection-goal');
+    const icon = element('span','shape goal-icon');
+    icon.dataset.kind = shape;
+    icon.setAttribute('aria-hidden','true');
+    const label = element('span');
+    item.append(icon,label);
+    return {item,label};
+  });
+  $('collection-goals').replaceChildren(...collectionNodes.map(goal => goal.item));
+  $('collection-goals').hidden = !collectionNodes.length;
 }
 function makeBoard() {
   $('board').style.setProperty('--columns',level.width);
@@ -112,9 +126,14 @@ function draw(view = state, hits = new Set(), targetHits = new Set()) {
     tile.setAttribute('aria-label',label);
   }));
   $('moves').textContent = 'Moves: ' + view.moves + '/' + level.medals.bronze;
+  $('cleared').hidden = !level.targets.length;
   $('cleared').textContent = 'Targets: ' + level.targets.filter(t => !view.remaining[t.cell]).length + '/' + level.targets.length;
   $('hits-left').hidden = !layered;
   $('hits-left').textContent = 'Hits left: ' + hitsLeft(view);
+  collectionNodes.forEach(({label},i) => {
+    const goal = level.collections[i];
+    label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-view.collectionRemaining[i]) + '/' + goal.count;
+  });
 }
 const say = text => { $('status').textContent = text; };
 const pause = () => new Promise(resolve => setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180));
@@ -135,17 +154,27 @@ function selectLevel(id) {
   document.title = 'Cascade — ' + level.title;
   const hasNearby = level.targets.some(t => t.mode === 'nearby');
   const hasLayers = level.targets.some(t => t.hits > 1);
-  $('instructions').textContent = hasNearby
+  const instructions = [];
+  if (level.targets.length) instructions.push(hasNearby
     ? 'Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells.' +
       (hasLayers ? ' Numbers show hits left.' : '')
     : hasLayers
       ? 'Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer.'
-      : 'Clear every marked cell at least once. Marks stay on their cells when shapes fall.';
+      : 'Clear every marked cell at least once. Marks stay on their cells when shapes fall.');
+  const goals = level.collections ?? [];
+  if (goals.length) instructions.push('Collect ' + goals.map(({shape,count}) => count + ' ' + shape + (count === 1 ? '' : 's')).join(' and ') +
+    ' by matching them anywhere on the board.');
+  $('instructions').textContent = instructions.join(' ');
+  $('swap-rule').textContent = level.shapes.includes('heart')
+    ? 'Swap neighbors to match 3+ in a row or column. Hearts also match rising diagonals (/). Invalid swaps don’t count.'
+    : "Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.";
+
   $('solution').open = false;
   $('solution-moves').replaceChildren(...level.solution.map(([i,j]) => element('li',null,labelCell(i)+' ↔ '+labelCell(j))));
   renderPicker();
   renderMedals();
   makeBoard();
+  makeCollectionGoals();
   reset();
 }
 async function choose(i) {

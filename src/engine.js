@@ -1,5 +1,11 @@
 // Pure, deterministic rules. No UI, timers, persistence or ambient randomness.
-export const SHAPES = ['circle', 'square', 'triangle', 'star'];
+// Never extend CLASSIC_SHAPES: an existing palette is part of its seed.
+export const CLASSIC_SHAPES = Object.freeze(['circle','square','triangle','star']);
+export const SHAPES = Object.freeze([...CLASSIC_SHAPES,'heart']);
+const ORTHOGONAL = [[1,0],[0,1]];
+const HEART_DIRECTIONS = [...ORTHOGONAL,[-1,1]]; // rising diagonal: /
+const directionsFor = shape => shape === 'heart' ? HEART_DIRECTIONS : ORTHOGONAL;
+const inBounds = (x,y,width,height) => x >= 0 && x < width && y >= 0 && y < height;
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -10,7 +16,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -19,10 +25,15 @@ export function validateLevel(level) {
       shapes.some(shape => !SHAPES.includes(shape))) {
     throw new Error('Invalid level geometry, seed or palette: ' + id);
   }
-  if (!Array.isArray(targets) || !targets.length ||
+  if (!Array.isArray(targets) ||
       new Set(targets.map(target => target.cell)).size !== targets.length ||
       targets.some(({cell,hits,mode = 'exact'}) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !['exact','nearby'].includes(mode))) {
     throw new Error('Invalid level targets: ' + id);
+  }
+  if (!Array.isArray(collections) || (!targets.length && !collections.length) ||
+      new Set(collections.map(goal => goal.shape)).size !== collections.length ||
+      collections.some(({shape,count}) => !shapes.includes(shape) || !integer(count) || count < 1)) {
+    throw new Error('Invalid level collection goals: ' + id);
   }
   if (!medals || !['gold','silver','bronze'].every(medal => integer(medals[medal])) ||
       !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) ||
@@ -52,17 +63,18 @@ export function matched({width,height}, board) {
   const hits = new Set();
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x, shape = board[i];
-    if (x <= width - 3 && board[i+1] === shape && board[i+2] === shape) {
-      hits.add(i); hits.add(i+1); hits.add(i+2);
-    }
-    if (y <= height - 3 && board[i+width] === shape && board[i+2*width] === shape) {
-      hits.add(i); hits.add(i+width); hits.add(i+2*width);
+    for (const [dx,dy] of directionsFor(shape)) {
+      if (!inBounds(x+2*dx,y+2*dy,width,height)) continue;
+      const delta = dx + dy*width;
+      if (board[i+delta] === shape && board[i+2*delta] === shape) {
+        hits.add(i); hits.add(i+delta); hits.add(i+2*delta);
+      }
     }
   }
   return hits;
 }
 
-export const solved = state => state.remaining.every(hits => hits === 0);
+export const solved = state => state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0);
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -72,8 +84,8 @@ export function medalFor(level, moves) {
   return null;
 }
 
-function snapshot(board, used, remaining, moves) {
-  return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), moves};
+function snapshot(board, used, remaining, collectionRemaining, moves) {
+  return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves};
 }
 
 // Seed algorithm v1: preserve test level 1's original board and initial 200
@@ -81,12 +93,16 @@ function snapshot(board, used, remaining, moves) {
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets} = level;
+  const {width, height, seed, shapes, targets, collections = []} = level;
+  const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const r = rng(seed), board = [];
   for (let i = 0; i < width * height; i++) {
-    const allowed = shapes.filter(shape =>
-      !(i % width >= 2 && board[i-1] === shape && board[i-2] === shape) &&
-      !(i >= 2 * width && board[i-width] === shape && board[i-2*width] === shape));
+    const x = i % width, y = Math.floor(i / width);
+    const allowed = shapes.filter(shape => !directionsFor(shape).some(([dx,dy]) => {
+      const delta = dx + dy*width;
+      return inBounds(x-2*dx,y-2*dy,width,height) &&
+        board[i-delta] === shape && board[i-2*delta] === shape;
+    }));
     board.push(allowed[r() % allowed.length]);
   }
   const streams = Array.from({length:width}, (_, col) => ({
@@ -102,12 +118,13 @@ export function createGame(level) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return snapshot(board, Array(width).fill(0), remaining, 0);
+    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0);
   }
   function step(state, i, j, {recordWaves = true} = {}) {
     if (!adjacent(level, i, j) || solved(state) || state.moves >= level.medals.bronze ||
         state.board[i] === state.board[j]) return null;
     const b = state.board.slice(), used = state.used.slice(), remaining = state.remaining.slice();
+    const collectionRemaining = state.collectionRemaining.slice();
     [b[i],b[j]] = [b[j],b[i]];
     let hits = matched(level,b);
     if (!hits.size) return null;
@@ -116,13 +133,19 @@ export function createGame(level) {
     while (hits.size) {
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
-      const before = recordWaves ? snapshot(b,used,remaining,moves) : null;
+      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves) : null;
       const targetHits = recordWaves ? new Set() : null;
       for (const target of targets) {
         if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
           remaining[target.cell]--;
           if (recordWaves) targetHits.add(target.cell);
         }
+      }
+      // Count matched pieces before gravity, once per cell even if they
+      // participate in multiple intersecting runs or match directions.
+      if (collectionIndex.size) for (const cell of hits) {
+        const index = collectionIndex.get(b[cell]);
+        if (index !== undefined && collectionRemaining[index] > 0) collectionRemaining[index]--;
       }
       for (let col = 0; col < width; col++) {
         let write = height - 1;
@@ -132,10 +155,10 @@ export function createGame(level) {
         }
         while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
       }
-      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,moves)});
+      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves)});
       hits = matched(level,b);
     }
-    return {state:snapshot(b,used,remaining,moves),waves,waveCount};
+    return {state:snapshot(b,used,remaining,collectionRemaining,moves),waves,waveCount};
   }
   function legalSwaps(state) {
     if (solved(state) || state.moves >= level.medals.bronze) return [];

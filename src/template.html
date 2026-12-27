@@ -13,9 +13,9 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
+    <p id="swap-rule" class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span></div>
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span><span id="collection-goals" hidden></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>

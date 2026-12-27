@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,medalFor,adjacent,targetHit} from '../src/engine.js';
+import {createGame,validateLevel,matched,solved,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three] = LEVELS;
+const [one,two,three,four] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -29,6 +29,10 @@ function play(level, path) {
         assert.equal(wave.after.remaining[cell],remaining - Number(hit));
       }
       assert.deepEqual(wave.targetHits,expected);
+      for (const [index,goal] of (level.collections ?? []).entries()) {
+        const count = [...wave.hits].filter(i => wave.before.board[i] === goal.shape).length;
+        assert.equal(wave.after.collectionRemaining[index],Math.max(0,wave.before.collectionRemaining[index]-count));
+      }
     }
   }
   return state;
@@ -98,6 +102,9 @@ test('all puzzles have valid routes at every medal tier', () => {
     [three,[[3,8],[2,3],[15,20],[16,21],[15,16],[1,2],[21,22]],'silver'],
     [three,[[2,7],[15,20],[16,21],[12,13],[8,13],[16,17],[17,22],[18,23]],'bronze'],
     [three,[[3,8],[11,16],[0,1],[21,22],[9,14],[17,22],[1,6],[4,9],[12,17],[8,9],[15,16],[13,14]],'bronze'],
+    [four,[[11,16],[8,9],[18,19],[13,14],[2,3]],'silver'],
+    [four,[[17,18],[8,9],[1,6],[11,12],[10,11],[16,21],[18,23]],'bronze'],
+    [four,[[16,17],[12,17],[3,8],[15,16],[8,9],[8,13],[13,14],[7,12],[8,13],[16,17]],'bronze'],
   ];
   for (const [level,route,medal] of routes) {
     const state = play(level,route);
@@ -167,4 +174,60 @@ test('nearby targets use orthogonal neighbors, not diagonals or row wrapping', (
   assert(wave.hits.has(11));
   assert.deepEqual(wave.targetHits,new Set([6]));
   assert.equal(wave.after.remaining[6],1,'multiple adjacent hits in one wave count once');
+});
+
+test('heart matches rise from lower left to upper right only', () => {
+  const board = Array.from({length:25},(_,i) => String(i));
+  const withPieces = (cells,shape) => board.map((x,i) => cells.includes(i) ? shape : x);
+  assert.deepEqual(matched(four,withPieces([2,6,10],'heart')),new Set([2,6,10]));
+  assert.equal(matched(four,withPieces([0,6,12],'heart')).size,0);
+  assert.equal(matched(four,withPieces([2,6,10],'triangle')).size,0);
+  assert.equal(matched(four,withPieces([0,4,8],'heart')).size,0,'no edge wrap');
+  assert.deepEqual(matched(four,withPieces([2,6,10,7,12],'heart')),new Set([2,7,12,6,10]));
+  // Adding a piece to the catalog must not silently expand old palettes.
+  for (const level of [one,two,three]) assert.deepEqual(level.shapes,CLASSIC_SHAPES);
+});
+
+test('collection goals count distinct matched hearts and start unsolved without targets', () => {
+  const game = createGame({...four,seed:1});
+  const initial = game.start();
+  assert(!solved(initial));
+  assert(initial.remaining.every(count => count === 0));
+  const wave = game.step(initial,3,8).waves[2];
+  assert.deepEqual([...wave.hits].filter(i=>wave.before.board[i]==='heart'),[7,12,17,22,18,19]);
+  // Seven or more overlapping run incidences, but six distinct hearts.
+  assert.equal(wave.before.collectionRemaining[0],15);
+  assert.equal(wave.after.collectionRemaining[0],9);
+  assert.throws(()=>validateLevel({...four,collections:[]}));
+  assert.throws(()=>validateLevel({...four,collections:[{shape:'star',count:3}]}));
+  assert.throws(()=>validateLevel({...four,collections:[{shape:'heart',count:0}]}));
+  assert.throws(()=>validateLevel({...four,collections:[{shape:'heart',count:3},{shape:'heart',count:4}]}));
+});
+
+test('level 4 minimum is four moves; the rising diagonal is meaningful', () => {
+  const result = search(four,4);
+  assert.deepEqual(result.counts.map(({winning}) => winning),[0,0,0,18]);
+  assert(result.wins.some(path => JSON.stringify(path) === JSON.stringify(four.solution)));
+  // Counterfactual identical opening/queue with ordinary stars instead of hearts.
+  const plain = {...four,shapes:[...CLASSIC_SHAPES],collections:[{shape:'star',count:18}]};
+  const rename = board => board.map(shape => shape === 'heart' ? 'star' : shape);
+  const game = createGame(four), ordinary = createGame(plain);
+  assert.deepEqual(rename(game.start().board),ordinary.start().board);
+  for (let col=0;col<four.width;col++) for(let index=0;index<200;index++) {
+    assert.equal(rename([game.refillAt(col,index)])[0],ordinary.refillAt(col,index));
+  }
+  assert.deepEqual(search(plain,5).counts.map(({winning}) => winning),[0,0,0,0,74]);
+  let state = game.start(), diagonalOnlySwaps = 0;
+  for (const move of four.solution) {
+    const result = game.step(state,...move);
+    if (!matched(plain,rename(result.waves[0].before.board)).size) diagonalOnlySwaps++;
+    state = result.state;
+  }
+  assert(solved(state));
+  assert.equal(diagonalOnlySwaps,2);
+  // No spontaneous matches when a new shape has an extra orientation.
+  for (let seed=0;seed<64;seed++) {
+    const level = {...four,seed};
+    assert.equal(matched(level,createGame(level).start().board).size,0);
+  }
 });
