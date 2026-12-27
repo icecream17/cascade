@@ -16,7 +16,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -29,6 +29,10 @@ export function validateLevel(level) {
       new Set(targets.map(target => target.cell)).size !== targets.length ||
       targets.some(({cell,hits,mode = 'exact'}) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !['exact','nearby'].includes(mode))) {
     throw new Error('Invalid level targets: ' + id);
+  }
+  if (!Array.isArray(protectedCells) || new Set(protectedCells).size !== protectedCells.length ||
+      protectedCells.some(cell => !integer(cell) || cell < 0 || cell >= width * height || targets.some(t => t.cell === cell))) {
+    throw new Error('Invalid protected cells: ' + id);
   }
   if (!Array.isArray(collections) || (!targets.length && !collections.length) ||
       new Set(collections.map(goal => goal.shape)).size !== collections.length ||
@@ -74,10 +78,10 @@ export function matched({width,height}, board) {
   return hits;
 }
 
-export const solved = state => state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0);
+export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0);
 // Exact goals keep decrementing below zero; this is irrecoverable.
 // At-least goals always stop at zero, so old puzzle behavior is unchanged.
-export const failed = state => state.collectionRemaining.some(count => count < 0);
+export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0;
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -87,8 +91,9 @@ export function medalFor(level, moves) {
   return null;
 }
 
-function snapshot(board, used, remaining, collectionRemaining, moves) {
-  return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves};
+function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells) {
+  return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves,
+    ...(breachedCells ? {breachedCells: [...breachedCells]} : {})};
 }
 
 // Seed algorithm v1: preserve test level 1's original board and initial 200
@@ -96,7 +101,7 @@ function snapshot(board, used, remaining, collectionRemaining, moves) {
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = []} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = []} = level;
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const r = rng(seed), board = [];
   for (let i = 0; i < width * height; i++) {
@@ -121,13 +126,14 @@ export function createGame(level) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0);
+    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0, protectedCells.length ? new Set() : undefined);
   }
   function step(state, i, j, {recordWaves = true} = {}) {
     if (!adjacent(level, i, j) || solved(state) || failed(state) || state.moves >= level.medals.bronze ||
         state.board[i] === state.board[j]) return null;
     const b = state.board.slice(), used = state.used.slice(), remaining = state.remaining.slice();
     const collectionRemaining = state.collectionRemaining.slice();
+    const breachedCells = protectedCells.length ? new Set(state.breachedCells) : undefined;
     [b[i],b[j]] = [b[j],b[i]];
     let hits = matched(level,b);
     if (!hits.size) return null;
@@ -136,13 +142,18 @@ export function createGame(level) {
     while (hits.size) {
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
-      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves) : null;
+      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells) : null;
       const targetHits = recordWaves ? new Set() : null;
       for (const target of targets) {
         if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
           remaining[target.cell]--;
           if (recordWaves) targetHits.add(target.cell);
         }
+      }
+      // A protection belongs to the position, not the piece. A match at
+      // the position breaches it irreversibly, including a later cascade.
+      if (breachedCells) for (const cell of protectedCells) {
+        if (hits.has(cell)) breachedCells.add(cell);
       }
       // Count matched pieces before gravity, once per cell even if they
       // participate in multiple intersecting runs or match directions.
@@ -160,10 +171,10 @@ export function createGame(level) {
         }
         while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
       }
-      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves)});
+      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells)});
       hits = matched(level,b);
     }
-    return {state:snapshot(b,used,remaining,collectionRemaining,moves),waves,waveCount};
+    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells),waves,waveCount};
   }
   function legalSwaps(state) {
     if (solved(state) || failed(state) || state.moves >= level.medals.bronze) return [];

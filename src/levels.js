@@ -45,4 +45,12 @@ export const LEVELS = [
     medals: {gold:4,silver:6,bronze:10},
     solution: [[2,8],[8,9],[13,14],[15,21]],
   },
+  {
+    id: 'test-6', revision: 1, title: 'test level 6',
+    width: 5, height: 5, seed: 16, shapes: [...CLASSIC_SHAPES],
+    targets: [0,4,24].map(cell => ({cell,hits:1})),
+    protectedCells: [12],
+    medals: {gold:4,silver:7,bronze:10},
+    solution: [[5,10],[11,12],[1,2],[13,14]],
+  },
 ];

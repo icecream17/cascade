@@ -21,7 +21,9 @@ Level 4 changes the objective as well as the shape vocabulary: collect hearts an
 
 This is a breather rather than a forced increase in move count: the new rule is noticeable immediately, and there are generous ways to use it. Gold should reward genuinely seeing a new geometry rather than brute-forcing an opaque twist. Special mechanics now get visible, separate rule cards with matching icons before the board; ordinary levels do not need irrelevant explanations. The objective, special rules, and basic swap instructions are distinct. No solution-specific hints in rule cards.
 
-Level 5 breaks the 5×5 rhythm: six columns and four rows, with all four classic shapes. Instead of maximizing collection, collect exactly six circles and six squares, with other shapes unrestricted. It is a small precision/balance puzzle: a bigger cascade can be worse. A seemingly spectacular result can overshoot a target by just one, which gives the visible queues another purpose. Exact counters continue past the target instead of saturating; the entire cascade resolves before victory or loss is determined. A transient exact total during a cascade is not yet a win. We chose this as an approachable first variation on avoidance/balance rather than implementing a complicated survival mode.
+Level 5 breaks the 5×5 rhythm: six columns and four rows, with all four classic shapes. Instead of maximizing collection, collect exactly six circles and six squares, with other shapes unrestricted. It is a small precision/balance puzzle: a bigger cascade can be worse. A seemingly spectacular result can overshoot a target by just one, which gives the visible queues another purpose. Exact counters continue past the target instead of saturating; the entire cascade resolves before victory or loss is determined. A transient exact total during a cascade is not yet a win. We chose this as an approachable first variation on avoidance/balance rather than implementing a complicated survival mode. Steven found level 5 the easiest so far, because recognizing that most matches collect exactly three pieces makes the constraint much more intuitive than a raw count of routes suggests.
+
+Level 6 returns to classic pieces and spatial targets, but introduces a conservation rule: preserve the diamond-marked center position while clearing three others. Matching a piece at the protected position in any wave breaks the protection irreversibly. It is a stationary mark, not a stationary piece, blocker, or rule against swapping there. A big cascade that looks helpful can break protection in a later wave. Resolve the entire move before checking victory. This is a genuinely different objective rather than another special shape, and one protected cell is enough to teach the principle.
 
 Possible future experiments, in no fixed order:
 
@@ -51,8 +53,26 @@ The exact solver searches legal histories, stops on the first clear, and uses th
 | test level 3 (seed 67) | 5 moves | 5 | 26 | 5 / 7 / 12 |
 | test level 4 (seed 46, rev 2) | 3 moves | 3 | 10 | 3 / 5 / 10 |
 | test level 5 (seed 124, 6×4) | 4 moves | 4 | 9 | 4 / 6 / 10 |
+| test level 6 (seed 16) | 4 moves | 4 | 8 | 4 / 7 / 10 |
 
-The level 1 opening and original 200 refills in each column are unchanged from the one-level prototype. Level 2 has a 3-move clear when its center requires one hit instead of two; the additional layer raises the minimum to four. With exact-only targets, level 3 has just four five-move winning histories instead of 26. The chosen gold key genuinely uses both nearby targets. Level 4 revision 2 retains the exact seed, initial board, refill stream and 18-heart goal, but now both diagonal orientations count. Its minimum fell from four to three moves; the gold key uses both orientations. Replacing hearts by ordinary stars on the identical board and stream still requires five moves. Level 4 was replaced under the same ID with a higher revision so old medals do not apply. The human playtest confirmed the revised diagonal rule is satisfying. Level 5 takes four moves with exact totals; the same board could clear the at-least versions of both goals in a single move. All five levels have verified silver and bronze routes; level 5 awaits a human playtest.
+The level 1 opening and original 200 refills in each column are unchanged from the one-level prototype. Level 2 has a 3-move clear when its center requires one hit instead of two; the additional layer raises the minimum to four. With exact-only targets, level 3 has just four five-move winning histories instead of 26. The chosen gold key genuinely uses both nearby targets. Level 4 revision 2 retains the exact seed, initial board, refill stream and 18-heart goal, but now both diagonal orientations count. Its minimum fell from four to three moves; the gold key uses both orientations. Replacing hearts by ordinary stars on the identical board and stream still requires five moves. Level 4 was replaced under the same ID with a higher revision so old medals do not apply. The human playtest confirmed the revised diagonal rule is satisfying. Level 5 takes four moves with exact totals; the same board could clear the at-least versions of both goals in a single move. All six levels have verified silver and bronze routes. In level 6 removing the protection gives a three-move optimum, so its constraint changes the solution. Four of the ten initially valid swaps break protection; two only do so after the first match.
+
+### An inexpensive difficulty proxy
+
+There are at least three different questions: how many moves the best route takes, how hard it is to recognize good moves, and how forgiving the puzzle is of mistakes. Count optimal legal histories and shortest-depth choices, but do not treat number of histories as a human difficulty rating. Many solutions can share a hidden insight; apparently few can all follow from spotting a simple invariant. The level 4 diagonal blind spot and the level 5 multiples-of-three insight are good contrasting examples.
+
+For an 80/20 authoring check, run `node tools/difficulty.js`. It tests 1,000 reproducible runs of uniform legal swaps, and 1,000 runs of a simple visible-progress policy. The latter avoids directly violating obvious constraints when possible, favors immediate target/collection progress on 80% of turns, and otherwise explores other apparently safe swaps. Neither uses the refill queue, predicts cascades, searches future moves, or learns from retries. The difference between the policies is a useful hint about exploitable information, not a prediction of a person's success rate.
+
+| Level | Uniform clears | Immediate clears | Immediate gold (of all attempts) | Median / 80th percentile among immediate clears |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 25.7% | 75.7% | 1.9% | 5 / 8 |
+| 2 | 35.8% | 79.1% | 10.6% | 6 / 8 |
+| 3 | 26.9% | 63.9% | 1.3% | 8 / 10 |
+| 4 | 87.8% | 89.2% | 0.1% | 7 / 9 |
+| 5 | 10.9% | 15.4% | 12.3% | 4 / 5 |
+| 6 | 1.7% | 44.8% | 0.8% | 7 / 9 |
+
+These are deliberately weak policies and counts within each published bronze cap. Conditional move quantiles omit failures and are biased by that cap; always report clear rate alongside them. Level 5 illustrates the limitation and the value: the greedy policy rarely clears at all, but 123 of its 154 clears are gold, consistent with a strong simplifying insight once precision is understood. Level 4 is very forgiving for clearing, but simply grabbing obvious hearts misses the gold idea. For new levels, a practical initial silver budget is around the immediate-policy median, bronze at least its 80th-percentile successful length with a little slack, adjusted for outcome rates, rule novelty, and human feedback. Measure on a provisional generous cap when choosing new thresholds. Level 6's 7/10 is a reasonable first choice; don't retroactively change earlier medals based only on this proxy.
 
 ## Engineering boundaries
 
@@ -63,11 +83,11 @@ The first seed implementation is a stable format: the initial board draws cells 
 
 ## Level catalog and loading at scale
 
-The five-level picker is appropriate for now. When it stops being easy to scan, add a dedicated level-selection screen (not an unlock screen). Show level number/title, medal and mechanic tags; let people freely pick an interesting puzzle. Group levels into authored collections or ranges. Preserve stable level IDs and revisions so saved bests survive changes in ordering.
+The six-level picker is appropriate for now. When it stops being easy to scan, add a dedicated level-selection screen (not an unlock screen). Show level number/title, medal and mechanic tags; let people freely pick an interesting puzzle. Group levels into authored collections or ranges. Preserve stable level IDs and revisions so saved bests survive changes in ordering.
 
 At roughly 100 levels per group, load level data in independent chunks on demand. Keep a small initial catalog with IDs, titles, group references, medal thresholds and optional mechanic tags, sufficient for rendering the selector and reading personal bests without loading full board definitions, solutions or seeds. Fetch the selected group's data only when entering it; cache successfully loaded groups, handle retryable load errors, and discard stale requests when a player switches groups. Keep the pure engine shared and reuse the existing solver on all group files in a development/verification build. Do not render hundreds of full boards or preload every group simply to show the selector.
 
-The current standalone HTML is useful for offline testing; when the hosted catalog needs lazy-loaded modules, keep a separately generated offline bundle or per-group offline exports instead of sacrificing lazy loading on Pages. No need to introduce that machinery at five levels.
+The current standalone HTML is useful for offline testing; when the hosted catalog needs lazy-loaded modules, keep a separately generated offline bundle or per-group offline exports instead of sacrificing lazy loading on Pages. No need to introduce that machinery at six levels.
 
 ## Refill presentation
 
@@ -85,3 +105,12 @@ Use these as idea-generating lenses rather than a roadmap of features. Try pairi
 - **Objectives:** survival, scarcity, balance, containment, precision, transport, conversion, minimize versus maximize.
 
 Conservation is particularly promising: a resource or piece could transfer, change form or move instead of vanishing. Interactions between separate rules should produce discoverable surprises, but the rule explanation itself should remain short and legible.
+
+
+### Further directions from Steven's playtest
+
+- **Obstacles:** protected marks (implemented in level 6); preserve certain actual shapes, moving or gravity-affected blockers, shared area counters, obstacles that erode or need directional contact. Distinguish marks, movable occupants and physical blockers.
+- **Phase changes:** pieces could melt, freeze, evaporate, condense, transform between states or conserve material across them. Do not assume everything must remain a colored geometric shape. Introduce a gradual vocabulary: familiar shapes, shape-like pieces with properties, then recognizable objects/materials that no longer need be shapes. Give each a distinct, readable behavior.
+- **Symmetry:** a freely manipulatable disk/ball or a field of obstacles that can be whittled down precisely may make symmetry a genuinely controllable objective. A mirrored helper playing near the opposite region could reduce apparent randomness while creating strategy; a rule-bound adversary could instead resist the player. Specify who moves when, how conflicts resolve, and whether the helper/opponent sees the queues. Avoid requiring symmetry of a largely uncontrollable final random board.
+- **Buoyancy/floating:** consider upward-moving pieces, floating layers, or a second refill direction; likely needs a variant of the queue and a clear deterministic event order. Make the next incoming piece readable from the side where it enters.
+- **Story:** possible low-frequency, very short interstitial scenes between groups of levels, with the RNG goddess as an optional narrative character. No filler dialogue or compulsory cutscenes before every puzzle, and don't gate levels or alter the seed as part of the story. Leave this as a direction, not a system to implement until a collection has enough substance.

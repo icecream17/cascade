@@ -4,7 +4,7 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five] = LEVELS;
+const [one,two,three,four,five,six] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -29,6 +29,10 @@ function play(level, path) {
         assert.equal(wave.after.remaining[cell],remaining - Number(hit));
       }
       assert.deepEqual(wave.targetHits,expected);
+      if (level.protectedCells?.length) {
+        assert.deepEqual(new Set(wave.after.breachedCells),
+          new Set([...wave.before.breachedCells,...level.protectedCells.filter(i=>wave.hits.has(i))]));
+      }
       for (const [index,goal] of (level.collections ?? []).entries()) {
         const count = [...wave.hits].filter(i => wave.before.board[i] === goal.shape).length;
         const rest = wave.before.collectionRemaining[index]-count;
@@ -108,6 +112,8 @@ test('all puzzles have valid routes at every medal tier', () => {
     [four,[[18,23],[8,13],[9,14],[1,6],[15,20],[1,2],[22,23],[12,17],[20,21],[0,5]],'bronze'],
     [five,[[4,10],[2,8],[15,21],[2,3],[13,19],[0,6]],'silver'],
     [five,[[2,8],[13,19],[15,21],[2,8],[14,20],[4,10],[12,18]],'bronze'],
+    [six,[[8,13],[0,5],[16,21],[5,6],[3,8],[4,9],[8,9]],'silver'],
+    [six,[[11,12],[7,12],[5,10],[13,18],[13,14],[2,3],[3,4],[18,19],[18,23],[6,7]],'bronze'],
   ];
   for (const [level,route,medal] of routes) {
     const state = play(level,route);
@@ -298,4 +304,48 @@ test('an exact goal reached midway through a cascade can still be lost', () => {
   assert(failed(result.state));
   assert(!solved(result.state));
   assert.equal(matched(five,result.state.board).size,0);
+});
+
+test('level 6 conservation has a four-move optimum; removing protection permits three', () => {
+  const {counts,wins} = search(six,4);
+  assert.deepEqual(counts.map(({nonwinning,winning,breached})=>[nonwinning,winning,breached]),
+    [[6,0,4],[30,0,23],[159,0,84],[726,8,435]]);
+  assert(wins.some(path=>JSON.stringify(path)===JSON.stringify(six.solution)));
+  const relaxed = {...six,protectedCells:[]};
+  assert.deepEqual(search(relaxed,3).counts.map(c=>c.winning),[0,0,7]);
+  const game = createGame(six), initial=game.start();
+  // A swap across the protected position is legal if it doesn't match there.
+  const safe=game.step(initial,11,12);
+  assert(!failed(safe.state));
+  assert.deepEqual(safe.state.breachedCells,[]);
+  // An initially innocuous match can breach protection in a subsequent wave.
+  const loss=game.step(initial,16,21);
+  assert(!loss.waves[0].hits.has(12));
+  assert(loss.waves[1].hits.has(12));
+  assert.deepEqual(loss.waves.map(w=>w.after.breachedCells),[[],[12],[12]]);
+  assert(failed(loss.state));
+  assert(!solved(loss.state));
+  assert.deepEqual(game.legalSwaps(loss.state),[]);
+  assert.equal(game.step(loss.state,0,5),null);
+  assert.deepEqual(game.start(),initial);
+  assert.deepEqual(initial.breachedCells,[]);
+  assert.throws(()=>validateLevel({...six,protectedCells:[0]}));
+  assert.throws(()=>validateLevel({...six,protectedCells:[12,12]}));
+  assert.throws(()=>validateLevel({...six,protectedCells:[25]}));
+  assert.throws(()=>validateLevel({...six,protectedCells:null}));
+});
+
+test('protection can fail after the last positive target was cleared in the same move', () => {
+  const game=createGame(six);
+  let state=game.start();
+  for(const move of [[2,7],[13,14],[16,17],[3,4],[18,23]]) {
+    state=game.step(state,...move).state;
+    assert(!failed(state)&&!solved(state));
+  }
+  const result=game.step(state,13,14);
+  assert(result.waves.some(w=>solved(w.after)));
+  assert(result.state.remaining.every(n=>n===0));
+  assert(failed(result.state));
+  assert(!solved(result.state));
+  assert.equal(matched(six,result.state.board).size,0);
 });

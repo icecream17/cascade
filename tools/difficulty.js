@@ -1,0 +1,69 @@
+// A reproducible *proxy*, not a model of human ability. Uniform legal moves
+// give a baseline; a one-wave policy sees immediate matches and goals but
+// doesn't simulate cascades, inspect the queue, or search future moves.
+import {createGame, matched, targetHit, failed, solved} from '../src/engine.js';
+import {LEVELS} from '../src/levels.js';
+import {pathToFileURL} from 'node:url';
+
+function randomSource(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (Math.imul(s,1664525)+1013904223) >>> 0) / 2**32);
+}
+function evaluateImmediate(level,state,[i,j]) {
+  const board = state.board.slice();
+  [board[i],board[j]] = [board[j],board[i]];
+  const hits = matched(level,board);
+  let progress = 0;
+  let unsafe = (level.protectedCells ?? []).some(cell => hits.has(cell));
+  for (const target of level.targets) {
+    if (state.remaining[target.cell] > 0 && targetHit(level,target,hits)) progress++;
+  }
+  for (const [index,goal] of (level.collections ?? []).entries()) {
+    const count = [...hits].filter(cell => board[cell] === goal.shape).length;
+    const remaining = state.collectionRemaining[index];
+    if (goal.mode === 'exact' && count > remaining) unsafe = true;
+    progress += Math.min(remaining,count) / 3;
+  }
+  return {unsafe,progress};
+}
+
+export function measureDifficulty(level,{trials=1000,seed=20261227,policy='immediate'}={}) {
+  if (!Number.isSafeInteger(trials) || trials < 1 || !['uniform','immediate'].includes(policy)) throw new Error('Invalid difficulty options');
+  const random = randomSource(seed), game = createGame(level), clears = [];
+  let losses = 0, dead = 0, timedOut = 0;
+  const pick = options => options[Math.floor(random()*options.length)];
+  for (let trial=0;trial<trials;trial++) {
+    let state = game.start();
+    while (!solved(state) && !failed(state) && state.moves < level.medals.bronze) {
+      const moves = game.legalSwaps(state);
+      if (!moves.length) break;
+      let choice;
+      if (policy === 'uniform') choice = pick(moves);
+      else {
+        const evaluations = moves.map(move => ({move,...evaluateImmediate(level,state,move)}));
+        const safe = evaluations.filter(item => !item.unsafe);
+        const pool = safe.length ? safe : evaluations;
+        const best = Math.max(...pool.map(item => item.progress));
+        // Mostly pursue immediately visible progress; occasionally explore
+        // another apparently safe move rather than forcing greedy monotony.
+        choice = pick(random() < 0.8 ? pool.filter(item => item.progress === best) : pool).move;
+      }
+      state = game.step(state,...choice,{recordWaves:false}).state;
+    }
+    if (solved(state)) clears.push(state.moves);
+    else if (failed(state)) losses++;
+    else if (state.moves >= level.medals.bronze) timedOut++;
+    else dead++;
+  }
+  clears.sort((a,b)=>a-b);
+  const quantile = p => clears.length ? clears[Math.ceil(p*clears.length)-1] : null;
+  const within = limit => clears.filter(moves => moves <= limit).length;
+  return {policy,trials,clears:clears.length,losses,dead,timedOut,
+    gold:within(level.medals.gold),silverOrBetter:within(level.medals.silver),
+    medianClear:quantile(.5),p80Clear:quantile(.8)};
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const selected = process.argv[2] ? LEVELS.filter(level => level.id === process.argv[2]) : LEVELS;
+  if (!selected.length) throw new Error('Unknown level ID');
+  for (const level of selected) console.log(level.id,JSON.stringify(['uniform','immediate'].map(policy=>measureDifficulty(level,{policy}))));
+}

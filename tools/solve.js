@@ -6,7 +6,7 @@ export function search(level, depth, {game = createGame(level), keepWins = 30, m
   let frontier = [{state:game.start(),path:[]}];
   const counts = [], wins = [];
   for (let d = 1; d <= depth; d++) {
-    let won = 0, dead = 0, overshot = 0;
+    let won = 0, dead = 0, overshot = 0, breached = 0;
     const next = [];
     for (const {state,path} of frontier) {
       const swaps = game.legalSwaps(state);
@@ -19,14 +19,15 @@ export function search(level, depth, {game = createGame(level), keepWins = 30, m
           won++;
           if (wins.length < keepWins) wins.push(route);
         } else if (failed(result.state)) {
-          overshot++;
+          if (result.state.breachedCells?.length) breached++;
+          else overshot++;
         } else {
           next.push({state:result.state,path:route});
           if (next.length > maxHistories) throw new Error('Search bound reached');
         }
       }
     }
-    counts.push({depth:d,nonwinning:next.length,winning:won,dead,overshot});
+    counts.push({depth:d,nonwinning:next.length,winning:won,dead,overshot,breached});
     frontier = next;
     if (!frontier.length) break;
   }

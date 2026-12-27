@@ -17,7 +17,7 @@ for (const config of LEVELS) {
   ids.add(config.id);
 }
 
-let level, game, state, cells, upcoming, targetByCell, collectionNodes;
+let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
 
 function element(tag, className, text) {
@@ -101,18 +101,23 @@ function draw(view = state, hits = new Set(), targetHits = new Set()) {
   cells.forEach(({button,shape,count},i) => {
     const remaining = view.remaining[i];
     const nearby = remaining > 0 && targetByCell.get(i)?.mode === 'nearby';
+    const protectedCell = protectedSet.has(i);
+    const breached = view.breachedCells?.includes(i);
     shape.dataset.kind = view.board[i];
-    count.hidden = remaining === 0;
-    count.textContent = nearby
+    count.hidden = remaining === 0 && !protectedCell;
+    count.textContent = protectedCell ? (breached ? '!' : '◆') : nearby
       ? (remaining > 1 ? String(remaining) + '+' : '+')
       : (layered && remaining ? String(remaining) : '');
     button.classList.toggle('target',remaining > 0);
+    button.classList.toggle('protected',protectedCell);
+    button.classList.toggle('breached',Boolean(breached));
     button.classList.toggle('layered',remaining > 1);
     button.classList.toggle('nearby',nearby);
     button.classList.toggle('target-hit',targetHits.has(i));
     button.classList.toggle('flash',hits.has(i));
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
-      (remaining ? ', '+remaining+' '+(nearby ? 'nearby target' : 'target')+' '+(remaining === 1 ? 'hit' : 'hits')+' left' : ''));
+      (remaining ? ', '+remaining+' '+(nearby ? 'nearby target' : 'target')+' '+(remaining === 1 ? 'hit' : 'hits')+' left' : '')+
+      (protectedCell ? (breached ? ', protection broken' : ', protected tile') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
@@ -130,6 +135,10 @@ function draw(view = state, hits = new Set(), targetHits = new Set()) {
   $('moves').textContent = 'Moves: ' + view.moves + '/' + level.medals.bronze;
   $('cleared').hidden = !level.targets.length;
   $('cleared').textContent = 'Targets: ' + level.targets.filter(t => !view.remaining[t.cell]).length + '/' + level.targets.length;
+  $('protected-left').hidden = !protectedSet.size;
+  const intact = protectedSet.size - (view.breachedCells?.length ?? 0);
+  $('protected-left').textContent = 'Intact: ' + intact + '/' + protectedSet.size;
+  $('protected-left').classList.toggle('breached',intact < protectedSet.size);
   $('hits-left').hidden = !layered;
   $('hits-left').textContent = 'Hits left: ' + hitsLeft(view);
   collectionNodes.forEach(({item,label},i) => {
@@ -166,7 +175,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = 'heart';
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -179,6 +188,8 @@ function renderSpecialRules(config) {
     addRule('nearby','Dashed + targets','Match this cell or a neighbor up/down/left/right.');
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.');
+  if (config.protectedCells?.length)
+    addRule('protection','Protected tiles','Never match on a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.');
   if (config.shapes.includes('heart'))
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
   const panel = $('special-rules');
@@ -190,10 +201,12 @@ function selectLevel(id) {
   level = LEVELS.find(config => config.id === id) ?? LEVELS[0];
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
+  protectedSet = new Set(level.protectedCells ?? []);
   $('level-title').textContent = level.title;
   document.title = 'Cascade — ' + level.title;
   const instructions = [];
   if (level.targets.length) instructions.push('Clear all marked targets. Marks stay in place.');
+  if (protectedSet.size) instructions.push('Keep every protected tile intact.');
   const goals = level.collections ?? [];
   if (goals.length) {
     const allExact = goals.every(goal => goal.mode === 'exact');
@@ -263,8 +276,11 @@ async function choose(i) {
     renderMedals();
     say(capitalize(medalFor(level,state.moves)) + '! Solved in '+state.moves+' moves.' + (personalBest ? ' New personal best.' : ''));
   } else if (failed(state)) {
-    const over = level.collections.filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
-    say('Too many ' + over.join(' and ') + '. Reset to try again.');
+    const over = (level.collections ?? []).filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
+    const reasons = [];
+    if (state.breachedCells?.length) reasons.push('A protected tile was matched');
+    if (over.length) reasons.push('Too many ' + over.join(' and '));
+    say(reasons.join('. ') + '. Reset to try again.');
   } else if (state.moves === level.medals.bronze) {
     say('Out of moves. Reset to try again.');
   } else if (game.legalSwaps(state).length === 0) {
