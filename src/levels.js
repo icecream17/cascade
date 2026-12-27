@@ -74,4 +74,12 @@ export const LEVELS = [
     medals: {gold:3,silver:5,bronze:10},
     solution: [[1,2],[5,10],[21,22]],
   },
+  {
+    id: 'test-10', revision: 1, title: 'test level 10',
+    width: 6, height: 5, seed: 546, shapes: [...CLASSIC_SHAPES],
+    targets: [24,29].map(cell => ({cell,hits:1,mode:'nearby'})),
+    protectedCells: [12,17,25,28],
+    medals: {gold:3,silver:5,bronze:10},
+    solution: [[20,21],[15,16],[21,27]],
+  },
 ];

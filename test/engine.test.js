@@ -5,7 +5,7 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six,seven,eight,nine] = LEVELS;
+const [one,two,three,four,five,six,seven,eight,nine,ten] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -537,4 +537,57 @@ test('a cargo temporarily at the flag but destroyed before settling does not win
   assert(failed(result.state));
   assert(!solved(result.state));
   assert.equal(matched(nine,result.state.board).size,0);
+});
+
+test('level 10 has a three-move minimum; protection prevents a one-move double bubble clear',()=>{
+  const result=search(ten,3);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.breached]),[[4,0,2],[17,0,21],[89,4,63]]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(ten.solution)));
+  const unprotected={...ten,protectedCells:[]};
+  assert.deepEqual(search(unprotected,1).wins,[[[20,26]]]);
+  const game=createGame(ten),initial=game.start();
+  const trap=game.step(initial,20,26);
+  // An apparently spectacular double-pop is invalid because protection fails.
+  assert.deepEqual(trap.waves[0].targetHits,new Set([24,29]));
+  assert.deepEqual(trap.waves[0].after.breachedCells,[28]);
+  assert(trap.state.remaining.every(n=>n===0));
+  assert(failed(trap.state));
+  assert(!solved(trap.state));
+  const late=game.step(initial,26,27);
+  assert.deepEqual(late.waves[0].after.breachedCells,[]);
+  assert.deepEqual(late.waves[1].after.breachedCells,[12]);
+  assert(failed(late.state));
+  assert.deepEqual(game.start(),initial);
+});
+
+test('level 10 geometry forces each bubble to be popped by an indirect horizontal match',()=>{
+  const {width,height}=ten, forbidden=new Set(ten.protectedCells);
+  // Enumerate all straight triples in this classic palette. Longer matches
+  // contain such triples, so the only safe ways to pop a corner bubble
+  // include the horizontal triple immediately above it.
+  const triples=[];
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(x+2<width)triples.push([y*width+x,y*width+x+1,y*width+x+2]);
+    if(y+2<height)triples.push([y*width+x,(y+1)*width+x,(y+2)*width+x]);
+  }
+  for(const [i,target] of ten.targets.entries()){
+    const safe=triples.filter(cells=>!cells.some(c=>forbidden.has(c))&&targetHit(ten,target,new Set(cells)));
+    assert.deepEqual(safe,[[18,19,20],[21,22,23]].slice(i,i+1));
+  }
+  const game=createGame(ten);
+  let state=game.start();
+  const popped=new Set();
+  for(const move of ten.solution){
+    const result=game.step(state,...move);
+    for(const wave of result.waves){
+      for(const cell of wave.targetHits){
+        assert(!wave.hits.has(cell));
+        popped.add(cell);
+      }
+      assert(!wave.after.breachedCells.length);
+    }
+    state=result.state;
+  }
+  assert(solved(state));
+  assert.deepEqual(popped,new Set([24,29]));
 });
