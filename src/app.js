@@ -19,6 +19,8 @@ for (const config of LEVELS) {
 
 let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
+let replay = null;
+const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -127,10 +129,12 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     button.classList.toggle('flash',hits.has(i));
     button.classList.toggle('impact-source',impactSources.has(i));
     button.classList.toggle('impact-hit',impactSources.size > 0 && hits.has(i));
+    const replaySwap = replay?.pair?.includes(i) ?? false;
+    button.classList.toggle('replay-swap',replaySwap);
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
       (remaining ? ', '+remaining+' '+(nearby ? (remaining === 1 ? 'bubble' : 'bubbles') : (remaining === 1 ? 'layer' : 'layers'))+' left' : '')+
       (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
-      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : ''));
+      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
@@ -177,13 +181,58 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
   });
 }
 const say = text => { $('status').textContent = text; };
-const pause = () => new Promise(resolve => setTimeout(resolve,matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180));
+const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
+const pause = () => delay(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+function renderReplayControls() {
+  $('play-solution').hidden = Boolean(replay);
+  $('play-solution').disabled = busy;
+  $('replay-pause').hidden = !replay;
+  $('replay-stop').hidden = !replay;
+  $('replay-pause').textContent = replay?.paused ? 'Resume' : 'Pause';
+}
+// Replay timing is deliberately independent of reduced-motion animation
+// preference: even without CSS transitions, the user needs reading time.
+async function replayWait(token,ms) {
+  let remaining = ms;
+  while (token === turn && replay && remaining > 0) {
+    const slice = Math.min(50,remaining);
+    await delay(slice);
+    if (token !== turn || !replay) return false;
+    if (!replay.paused) remaining -= slice;
+  }
+  return token === turn && Boolean(replay);
+}
+// One authoritative renderer for hand-play and demonstration. Reset, stop,
+// or a level switch invalidates the token; no stale animation may draw.
+async function animateWaves(result,token,replayMode = false) {
+  for (const [k,wave] of result.waves.entries()) {
+    const prefix = replayMode ? 'Solution move '+replay.move+'/'+replay.total+' · ' : '';
+    say(prefix+'Cascade '+(k+1)+' of '+result.waves.length+(wave.kind === 'impact' ? ' · heavy impact' : ''));
+    draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
+    if (replayMode) {
+      if (!await replayWait(token,REPLAY_PHASE)) return false;
+    } else {
+      await pause();
+      if (token !== turn) return false;
+    }
+    draw(wave.after);
+    if (replayMode) {
+      if (!await replayWait(token,REPLAY_PHASE)) return false;
+    } else {
+      await pause();
+      if (token !== turn) return false;
+    }
+  }
+  return true;
+}
 function reset() {
   turn++;
+  replay = null;
   state = game.start();
   selected = -1;
   busy = false;
   dead = game.legalSwaps(state).length === 0;
+  renderReplayControls();
   draw();
   say(dead ? 'No legal moves. Reset or choose another level.' : 'Select a shape to begin.');
 }
@@ -254,8 +303,6 @@ function selectLevel(id) {
   $('instructions').textContent = instructions.join(' ');
   renderSpecialRules(level);
 
-  $('solution').open = false;
-  $('solution-moves').replaceChildren(...level.solution.map(([i,j]) => element('li',null,labelCell(i)+' ↔ '+labelCell(j))));
   renderPicker();
   renderMedals();
   makeBoard();
@@ -293,17 +340,11 @@ async function choose(i) {
   }
   const token = ++turn;
   busy = true;
-  for (const [k,wave] of result.waves.entries()) {
-    say('Cascade '+(k+1)+' of '+result.waves.length+(wave.kind === 'impact' ? ' · heavy impact' : ''));
-    draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
-    await pause();
-    if (token !== turn) return;
-    draw(wave.after);
-    await pause();
-    if (token !== turn) return;
-  }
+  renderReplayControls();
+  if (!await animateWaves(result,token)) return;
   state = result.state;
   busy = false;
+  renderReplayControls();
   if (solved(state)) {
     const personalBest = progress.record(level,state.moves);
     renderPicker();
@@ -326,6 +367,55 @@ async function choose(i) {
   }
   draw();
 }
+async function playSolution() {
+  if (busy) return;
+  // Always replay the authored key from the original seed, never from a
+  // partially played board. Do not call choose() or progress.record().
+  reset();
+  const token = ++turn;
+  replay = {paused:false,pair:null,move:0,total:level.solution.length};
+  busy = true;
+  renderReplayControls();
+  $('replay-pause').focus({preventScroll:true});
+  $('board').scrollIntoView({block:'nearest',behavior:'auto'});
+  try {
+    for (const [k,pair] of level.solution.entries()) {
+      replay.move = k+1;
+      replay.pair = pair;
+      say('Solution move '+replay.move+'/'+replay.total+': swap '+labelCell(pair[0])+' ↔ '+labelCell(pair[1]));
+      draw();
+      if (!await replayWait(token,REPLAY_CUE)) return;
+      replay.pair = null;
+      const result = game.step(state,...pair);
+      if (!result) throw new Error('Invalid saved solution move');
+      if (!await animateWaves(result,token,true)) return;
+      state = result.state;
+    }
+    if (!solved(state)) throw new Error('Saved solution did not clear');
+    const moves = state.moves;
+    replay = null;
+    busy = false;
+    renderReplayControls();
+    draw();
+    say('Solution replay complete: '+moves+' moves. Reset to play it yourself.');
+  } catch (error) {
+    if (token !== turn) return;
+    reset();
+    say('The saved solution could not be replayed. Reset to try again.');
+    console.error(error);
+  }
+}
+$('play-solution').addEventListener('click',playSolution);
+$('replay-pause').addEventListener('click',() => {
+  if (!replay) return;
+  replay.paused = !replay.paused;
+  renderReplayControls();
+});
+$('replay-stop').addEventListener('click',() => {
+  if (!replay) return;
+  reset();
+  say('Replay stopped. Select a shape to begin.');
+});
 $('board').addEventListener('click',event => {
   const cell = event.target.closest('[data-cell]');
   if (cell) choose(Number(cell.dataset.cell));

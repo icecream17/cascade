@@ -24,14 +24,15 @@
   </div>
   <div class="after-board">
   <p id="status" role="status"></p>
-  <div class="actions"><button id="reset" type="button">Reset</button></div>
+  <div class="actions">
+    <button id="reset" type="button">Reset</button>
+    <button id="play-solution" type="button" aria-describedby="solution-note">Show solution</button>
+    <button id="replay-pause" type="button" hidden>Pause</button>
+    <button id="replay-stop" type="button" hidden>Stop replay</button>
+  </div>
+  <p id="solution-note" class="sub">Solution replay starts from reset and does not earn medals.</p>
   <div class="medals" id="medals" aria-label="Medal move limits"></div>
   <div id="best" role="status"></div>
-  <details id="solution">
-    <summary>Show solution</summary>
-    <p class="sub">From reset. R = row, C = column (1-based).</p>
-    <ol id="solution-moves"></ol>
-  </details>
   </div>
 </main>
 <script>/* CASCADE_JS */</script>

@@ -28,6 +28,7 @@
   .cell.target-hit .target-count{transform:scale(1.25)}
   .target-count[hidden]{display:none}
   .cell.layered{box-shadow:inset 0 0 0 2px var(--mark),inset 0 0 0 5px var(--tile),inset 0 0 0 6px var(--mark)}
+  .cell.replay-swap{outline:3px solid var(--selection);outline-offset:-3px;z-index:1}
   .cell[aria-pressed=true]{outline:3px solid var(--selection);outline-offset:-3px}
   .cell:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   .cell.flash .shape{opacity:.22;transform:scale(.65)}
@@ -64,7 +65,11 @@
   .rule-row[data-rule="delivery"] .rule-icon{color:var(--ink);font-size:20px}
   .rule-row[data-rule="protection"] .rule-icon{border:2px solid var(--protect);border-radius:3px;color:var(--protect)}
   .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
-  .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
+  .actions{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .actions button{padding:5px 10px;cursor:pointer}
+  .actions button:disabled{cursor:default}
+  .actions button[hidden]{display:none}
+  #solution-note{margin:5px 0}
   button,select,summary{font:inherit}
   #reset{padding:5px 12px;cursor:pointer}
   details{margin:12px 0}
