@@ -92,11 +92,12 @@
   }
 
   main[data-tall="true"]{max-width:300px}
-  /* Tall puzzles need the full board and queue to stay together. On wide
-     screens place the rule and control column alongside the play area. */
+  /* Tall boards or several rules need the board and queue to stay together.
+     On wide screens place the rule and control column beside play. */
   @media(min-width:740px){
-    main[data-tall="true"]{max-width:710px;display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;grid-template-areas:"head play" "after play";column-gap:24px;align-items:start}
-    main[data-tall="true"] header{grid-area:head}
-    main[data-tall="true"] .play-area{grid-area:play}
-    main[data-tall="true"] .after-board{grid-area:after}
+    main:is([data-tall="true"],[data-complex="true"]){max-width:790px;display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto 1fr;grid-template-areas:"head play" "after play";column-gap:24px;align-items:start}
+    main[data-tall="true"]{max-width:710px;grid-template-columns:minmax(0,1fr) 320px}
+    main:is([data-tall="true"],[data-complex="true"]) header{grid-area:head}
+    main:is([data-tall="true"],[data-complex="true"]) .play-area{grid-area:play}
+    main:is([data-tall="true"],[data-complex="true"]) .after-board{grid-area:after}
   }

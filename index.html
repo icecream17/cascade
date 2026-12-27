@@ -99,13 +99,14 @@
   }
 
   main[data-tall="true"]{max-width:300px}
-  /* Tall puzzles need the full board and queue to stay together. On wide
-     screens place the rule and control column alongside the play area. */
+  /* Tall boards or several rules need the board and queue to stay together.
+     On wide screens place the rule and control column beside play. */
   @media(min-width:740px){
-    main[data-tall="true"]{max-width:710px;display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;grid-template-areas:"head play" "after play";column-gap:24px;align-items:start}
-    main[data-tall="true"] header{grid-area:head}
-    main[data-tall="true"] .play-area{grid-area:play}
-    main[data-tall="true"] .after-board{grid-area:after}
+    main:is([data-tall="true"],[data-complex="true"]){max-width:790px;display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:auto 1fr;grid-template-areas:"head play" "after play";column-gap:24px;align-items:start}
+    main[data-tall="true"]{max-width:710px;grid-template-columns:minmax(0,1fr) 320px}
+    main:is([data-tall="true"],[data-complex="true"]) header{grid-area:head}
+    main:is([data-tall="true"],[data-complex="true"]) .play-area{grid-area:play}
+    main:is([data-tall="true"],[data-complex="true"]) .after-board{grid-area:after}
   }
 </style>
 </head>
@@ -423,6 +424,18 @@
       targets: [24, 25, 26, 27].map((cell) => ({ cell, hits: 2 })),
       medals: { gold: 4, silver: 6, bronze: 10 },
       solution: [[14, 18], [4, 5], [21, 25], [21, 25]]
+    },
+    {
+      id: "test-8",
+      revision: 1,
+      title: "test level 8",
+      width: 5,
+      height: 5,
+      seed: 15,
+      shapes: ["circle", "square", "heart", "trapezoid"],
+      targets: [{ cell: 4, hits: 3 }, { cell: 20, hits: 1, mode: "nearby" }, { cell: 24, hits: 3 }],
+      medals: { gold: 4, silver: 8, bronze: 12 },
+      solution: [[10, 15], [13, 14], [19, 24], [8, 13]]
     }
   ];
 
@@ -658,6 +671,7 @@
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
+    document.querySelector("main").dataset.complex = String(rules.length >= 3);
   }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];

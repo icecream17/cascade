@@ -60,4 +60,11 @@ export const LEVELS = [
     medals: {gold:4,silver:6,bronze:10},
     solution: [[14,18],[4,5],[21,25],[21,25]],
   },
+  {
+    id: 'test-8', revision: 1, title: 'test level 8',
+    width: 5, height: 5, seed: 15, shapes: ['circle','square','heart','trapezoid'],
+    targets: [{cell:4,hits:3},{cell:20,hits:1,mode:'nearby'},{cell:24,hits:3}],
+    medals: {gold:4,silver:8,bronze:12},
+    solution: [[10,15],[13,14],[19,24],[8,13]],
+  },
 ];

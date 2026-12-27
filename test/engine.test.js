@@ -5,7 +5,7 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six,seven] = LEVELS;
+const [one,two,three,four,five,six,seven,eight] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -427,4 +427,33 @@ test('impact-only clears count for layers, bubbles, collection and protection',(
   assert(!loss.waves[0].hits.has(14));
   assert.deepEqual(loss.state.breachedCells,[14]);
   assert(failed(loss.state));
+});
+
+test('level 8 combines established rules and each special ability independently saves a move',()=>{
+  const combined=search(eight,4);
+  assert.deepEqual(combined.counts.map(c=>[c.nonwinning,c.winning]),[[8,0],[55,0],[430,0],[3776,17]]);
+  assert(combined.wins.some(path=>JSON.stringify(path)===JSON.stringify(eight.solution)));
+  const game=createGame(eight);
+  for(const [shape,ordinary,wins] of [['heart','triangle',21],['trapezoid','star',1]]){
+    const plain={...eight,shapes:eight.shapes.map(s=>s===shape?ordinary:s)};
+    const rename=board=>board.map(s=>s===shape?ordinary:s);
+    const other=createGame(plain);
+    assert.deepEqual(rename(game.start().board),other.start().board);
+    for(let col=0;col<eight.width;col++)for(let i=0;i<200;i++){
+      assert.equal(rename([game.refillAt(col,i)])[0],other.refillAt(col,i));
+    }
+    assert.deepEqual(search(plain,5).counts.map(c=>c.winning),[0,0,0,0,wins]);
+  }
+  const opening=game.step(game.start(),...eight.solution[0]);
+  const first=opening.waves[0],impact=opening.waves[1];
+  assert.deepEqual(first.hits,new Set([10,16,22]),'diagonal-only match');
+  assert([...first.hits].every(i=>first.before.board[i]==='heart'));
+  assert.equal(first.targetHits.size,0);
+  assert.equal(impact.kind,'impact');
+  assert.deepEqual(impact.hits,new Set([10,21]));
+  assert.equal(impact.hits.has(20),false,'the bubble is popped indirectly');
+  assert.deepEqual(impact.targetHits,new Set([20]));
+  assert.equal(impact.before.remaining[20],1);
+  assert.equal(impact.after.remaining[20],0);
+  assert(solved(play(eight,eight.solution)));
 });

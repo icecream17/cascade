@@ -203,6 +203,7 @@ function renderSpecialRules(config) {
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
+  document.querySelector('main').dataset.complex = String(rules.length >= 3);
 }
 
 function selectLevel(id) {
