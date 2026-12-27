@@ -1,5 +1,5 @@
-:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff}}
+:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -28,6 +28,11 @@
   .shape[data-kind="heart"]{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23d95b97' d='M50 91 12 54C-10 32 3 7 27 7 37 7 45 12 50 21 55 12 63 7 73 7 97 7 110 32 88 54Z'/%3E%3C/svg%3E")}
   #collection-goals:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
+  #collection-goals[data-multiple="true"]{flex:1 1 100%;justify-content:flex-start}
+  .collection-goal[data-exact="true"]{flex:1;justify-content:center;border:1px solid var(--edge);padding:4px 5px;border-radius:5px;background:var(--surface)}
+  .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
+  .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
+  .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}
   .goal-icon{width:16px}
   .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{display:grid;justify-items:center;gap:2px;padding:3px}
@@ -41,6 +46,7 @@
   .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
+  .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
   button,select,summary{font:inherit}

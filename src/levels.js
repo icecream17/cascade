@@ -35,4 +35,14 @@ export const LEVELS = [
     medals: {gold:3,silver:5,bronze:10},
     solution: [[10,15],[6,7],[6,11]],
   },
+  {
+    id: 'test-5', revision: 1, title: 'test level 5',
+    width: 6, height: 4, seed: 124, shapes: [...CLASSIC_SHAPES],
+    targets: [], collections: [
+      {shape:'circle',count:6,mode:'exact'},
+      {shape:'square',count:6,mode:'exact'},
+    ],
+    medals: {gold:4,silver:6,bronze:10},
+    solution: [[2,8],[8,9],[13,14],[15,21]],
+  },
 ];

@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -35,6 +35,11 @@
   .shape[data-kind="heart"]{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23d95b97' d='M50 91 12 54C-10 32 3 7 27 7 37 7 45 12 50 21 55 12 63 7 73 7 97 7 110 32 88 54Z'/%3E%3C/svg%3E")}
   #collection-goals:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
+  #collection-goals[data-multiple="true"]{flex:1 1 100%;justify-content:flex-start}
+  .collection-goal[data-exact="true"]{flex:1;justify-content:center;border:1px solid var(--edge);padding:4px 5px;border-radius:5px;background:var(--surface)}
+  .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
+  .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
+  .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}
   .goal-icon{width:16px}
   .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{display:grid;justify-items:center;gap:2px;padding:3px}
@@ -48,6 +53,7 @@
   .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
+  .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
   button,select,summary{font:inherit}
@@ -131,7 +137,7 @@
     if (!Array.isArray(targets) || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
       throw new Error("Invalid level targets: " + id);
     }
-    if (!Array.isArray(collections) || !targets.length && !collections.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count }) => !shapes.includes(shape) || !integer(count) || count < 1)) {
+    if (!Array.isArray(collections) || !targets.length && !collections.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
       throw new Error("Invalid level collection goals: " + id);
     }
     if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair))) {
@@ -165,6 +171,7 @@
     return hits;
   }
   var solved = (state2) => state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0);
+  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0);
   var hitsLeft = (state2) => state2.remaining.reduce((sum, hits) => sum + hits, 0);
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -205,7 +212,7 @@
       return snapshot(board, Array(width).fill(0), remaining, collections.map((goal) => goal.count), 0);
     }
     function step(state2, i, j, { recordWaves = true } = {}) {
-      if (!adjacent(level2, i, j) || solved(state2) || state2.moves >= level2.medals.bronze || state2.board[i] === state2.board[j]) return null;
+      if (!adjacent(level2, i, j) || solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze || state2.board[i] === state2.board[j]) return null;
       const b = state2.board.slice(), used = state2.used.slice(), remaining = state2.remaining.slice();
       const collectionRemaining = state2.collectionRemaining.slice();
       [b[i], b[j]] = [b[j], b[i]];
@@ -225,7 +232,9 @@
         }
         if (collectionIndex.size) for (const cell of hits) {
           const index = collectionIndex.get(b[cell]);
-          if (index !== void 0 && collectionRemaining[index] > 0) collectionRemaining[index]--;
+          if (index !== void 0 && (collections[index].mode === "exact" || collectionRemaining[index] > 0)) {
+            collectionRemaining[index]--;
+          }
         }
         for (let col = 0; col < width; col++) {
           let write = height - 1;
@@ -241,7 +250,7 @@
       return { state: snapshot(b, used, remaining, collectionRemaining, moves), waves, waveCount };
     }
     function legalSwaps(state2) {
-      if (solved(state2) || state2.moves >= level2.medals.bronze) return [];
+      if (solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze) return [];
       const swaps = [];
       for (let i = 0; i < board.length; i++) {
         for (const j of [i + 1, i + width]) {
@@ -312,6 +321,22 @@
       collections: [{ shape: "heart", count: 18 }],
       medals: { gold: 3, silver: 5, bronze: 10 },
       solution: [[10, 15], [6, 7], [6, 11]]
+    },
+    {
+      id: "test-5",
+      revision: 1,
+      title: "test level 5",
+      width: 6,
+      height: 4,
+      seed: 124,
+      shapes: [...CLASSIC_SHAPES],
+      targets: [],
+      collections: [
+        { shape: "circle", count: 6, mode: "exact" },
+        { shape: "square", count: 6, mode: "exact" }
+      ],
+      medals: { gold: 4, silver: 6, bronze: 10 },
+      solution: [[2, 8], [8, 9], [13, 14], [15, 21]]
     }
   ];
 
@@ -406,8 +431,9 @@
   }
   function makeCollectionGoals() {
     const goals = level.collections ?? [];
-    collectionNodes = goals.map(({ shape }) => {
+    collectionNodes = goals.map(({ shape, mode }) => {
       const item = element("span", "collection-goal");
+      item.dataset.exact = String(mode === "exact");
       const icon = element("span", "shape goal-icon");
       icon.dataset.kind = shape;
       icon.setAttribute("aria-hidden", "true");
@@ -417,6 +443,7 @@
     });
     $("collection-goals").replaceChildren(...collectionNodes.map((goal) => goal.item));
     $("collection-goals").hidden = !collectionNodes.length;
+    $("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
   }
   function makeBoard() {
     $("board").style.setProperty("--columns", level.width);
@@ -444,7 +471,7 @@
     $("queues").replaceChildren(...columns);
   }
   function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set()) {
-    const ended = solved(state) || state.moves >= level.medals.bronze || dead;
+    const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
     const layered = level.targets.some((target) => target.hits > 1);
     cells.forEach(({ button, shape, count }, i) => {
       const remaining = view.remaining[i];
@@ -475,9 +502,13 @@
     $("cleared").textContent = "Targets: " + level.targets.filter((t) => !view.remaining[t.cell]).length + "/" + level.targets.length;
     $("hits-left").hidden = !layered;
     $("hits-left").textContent = "Hits left: " + hitsLeft(view);
-    collectionNodes.forEach(({ label }, i) => {
-      const goal = level.collections[i];
-      label.textContent = capitalize(goal.shape) + "s: " + (goal.count - view.collectionRemaining[i]) + "/" + goal.count;
+    collectionNodes.forEach(({ item, label }, i) => {
+      const goal = level.collections[i], remaining = view.collectionRemaining[i];
+      label.textContent = capitalize(goal.shape) + "s: " + (goal.count - remaining) + "/" + goal.count;
+      item.dataset.status = remaining < 0 ? "overshot" : remaining === 0 ? "fulfilled" : "pending";
+      if (goal.mode === "exact") {
+        item.setAttribute("aria-label", label.textContent + (remaining < 0 ? ", too many" : remaining === 0 ? ", exact goal reached" : ", exact goal"));
+      }
     });
   }
   var say = (text) => {
@@ -504,7 +535,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = "heart";
       } else {
-        icon.textContent = kind === "nearby" ? "+" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -515,6 +546,8 @@
       addRule("layers", "Layered targets", "Number = hits left. A target loses at most one hit per wave.");
     if (config.targets.some((target) => target.mode === "nearby"))
       addRule("nearby", "Dashed + targets", "Match this cell or a neighbor up/down/left/right.");
+    if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
+      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.");
     if (config.shapes.includes("heart"))
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
     const panel = $("special-rules");
@@ -530,7 +563,12 @@
     const instructions = [];
     if (level.targets.length) instructions.push("Clear all marked targets. Marks stay in place.");
     const goals = level.collections ?? [];
-    if (goals.length) instructions.push("Collect " + goals.map(({ shape, count }) => count + " " + shape + (count === 1 ? "" : "s")).join(" and ") + " by matching them anywhere on the board.");
+    if (goals.length) {
+      const allExact = goals.every((goal) => goal.mode === "exact");
+      const someExact = goals.some((goal) => goal.mode === "exact");
+      const amounts = goals.map(({ shape, count, mode }) => (someExact && !allExact ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
+      instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by matching them anywhere on the board.");
+    }
     $("instructions").textContent = instructions.join(" ");
     renderSpecialRules(level);
     $("solution").open = false;
@@ -542,7 +580,7 @@
     reset();
   }
   async function choose(i) {
-    if (busy || dead || solved(state) || state.moves >= level.medals.bronze) return;
+    if (busy || dead || solved(state) || failed(state) || state.moves >= level.medals.bronze) return;
     if (selected === i) {
       selected = -1;
       say("Select a shape.");
@@ -589,6 +627,9 @@
       renderPicker();
       renderMedals();
       say(capitalize(medalFor(level, state.moves)) + "! Solved in " + state.moves + " moves." + (personalBest ? " New personal best." : ""));
+    } else if (failed(state)) {
+      const over = level.collections.filter((_, i2) => state.collectionRemaining[i2] < 0).map((goal) => goal.shape + "s");
+      say("Too many " + over.join(" and ") + ". Reset to try again.");
     } else if (state.moves === level.medals.bronze) {
       say("Out of moves. Reset to try again.");
     } else if (game.legalSwaps(state).length === 0) {

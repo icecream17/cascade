@@ -32,7 +32,7 @@ export function validateLevel(level) {
   }
   if (!Array.isArray(collections) || (!targets.length && !collections.length) ||
       new Set(collections.map(goal => goal.shape)).size !== collections.length ||
-      collections.some(({shape,count}) => !shapes.includes(shape) || !integer(count) || count < 1)) {
+      collections.some(({shape,count,mode = 'at-least'}) => !shapes.includes(shape) || !integer(count) || count < 1 || !['at-least','exact'].includes(mode))) {
     throw new Error('Invalid level collection goals: ' + id);
   }
   if (!medals || !['gold','silver','bronze'].every(medal => integer(medals[medal])) ||
@@ -75,6 +75,9 @@ export function matched({width,height}, board) {
 }
 
 export const solved = state => state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0);
+// Exact goals keep decrementing below zero; this is irrecoverable.
+// At-least goals always stop at zero, so old puzzle behavior is unchanged.
+export const failed = state => state.collectionRemaining.some(count => count < 0);
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -121,7 +124,7 @@ export function createGame(level) {
     return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0);
   }
   function step(state, i, j, {recordWaves = true} = {}) {
-    if (!adjacent(level, i, j) || solved(state) || state.moves >= level.medals.bronze ||
+    if (!adjacent(level, i, j) || solved(state) || failed(state) || state.moves >= level.medals.bronze ||
         state.board[i] === state.board[j]) return null;
     const b = state.board.slice(), used = state.used.slice(), remaining = state.remaining.slice();
     const collectionRemaining = state.collectionRemaining.slice();
@@ -145,7 +148,9 @@ export function createGame(level) {
       // participate in multiple intersecting runs or match directions.
       if (collectionIndex.size) for (const cell of hits) {
         const index = collectionIndex.get(b[cell]);
-        if (index !== undefined && collectionRemaining[index] > 0) collectionRemaining[index]--;
+        if (index !== undefined && (collections[index].mode === 'exact' || collectionRemaining[index] > 0)) {
+          collectionRemaining[index]--;
+        }
       }
       for (let col = 0; col < width; col++) {
         let write = height - 1;
@@ -161,7 +166,7 @@ export function createGame(level) {
     return {state:snapshot(b,used,remaining,collectionRemaining,moves),waves,waveCount};
   }
   function legalSwaps(state) {
-    if (solved(state) || state.moves >= level.medals.bronze) return [];
+    if (solved(state) || failed(state) || state.moves >= level.medals.bronze) return [];
     const swaps = [];
     for (let i = 0; i < board.length; i++) {
       for (const j of [i+1,i+width]) {

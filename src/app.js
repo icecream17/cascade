@@ -1,4 +1,4 @@
-import {createGame, validateLevel, adjacent, solved, hitsLeft, medalFor} from './engine.js';
+import {createGame, validateLevel, adjacent, solved, failed, hitsLeft, medalFor} from './engine.js';
 import {LEVELS} from './levels.js';
 import {createProgress} from './progress.js';
 
@@ -55,8 +55,9 @@ function renderMedals() {
 }
 function makeCollectionGoals() {
   const goals = level.collections ?? [];
-  collectionNodes = goals.map(({shape}) => {
+  collectionNodes = goals.map(({shape,mode}) => {
     const item = element('span','collection-goal');
+    item.dataset.exact = String(mode === 'exact');
     const icon = element('span','shape goal-icon');
     icon.dataset.kind = shape;
     icon.setAttribute('aria-hidden','true');
@@ -66,6 +67,7 @@ function makeCollectionGoals() {
   });
   $('collection-goals').replaceChildren(...collectionNodes.map(goal => goal.item));
   $('collection-goals').hidden = !collectionNodes.length;
+  $('collection-goals').dataset.multiple = String(collectionNodes.length > 1);
 }
 function makeBoard() {
   $('board').style.setProperty('--columns',level.width);
@@ -94,7 +96,7 @@ function makeBoard() {
 }
 
 function draw(view = state, hits = new Set(), targetHits = new Set()) {
-  const ended = solved(state) || state.moves >= level.medals.bronze || dead;
+  const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
   const layered = level.targets.some(target => target.hits > 1);
   cells.forEach(({button,shape,count},i) => {
     const remaining = view.remaining[i];
@@ -130,9 +132,14 @@ function draw(view = state, hits = new Set(), targetHits = new Set()) {
   $('cleared').textContent = 'Targets: ' + level.targets.filter(t => !view.remaining[t.cell]).length + '/' + level.targets.length;
   $('hits-left').hidden = !layered;
   $('hits-left').textContent = 'Hits left: ' + hitsLeft(view);
-  collectionNodes.forEach(({label},i) => {
-    const goal = level.collections[i];
-    label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-view.collectionRemaining[i]) + '/' + goal.count;
+  collectionNodes.forEach(({item,label},i) => {
+    const goal = level.collections[i], remaining = view.collectionRemaining[i];
+    label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-remaining) + '/' + goal.count;
+    item.dataset.status = remaining < 0 ? 'overshot' : remaining === 0 ? 'fulfilled' : 'pending';
+    if (goal.mode === 'exact') {
+      item.setAttribute('aria-label',label.textContent +
+        (remaining < 0 ? ', too many' : remaining === 0 ? ', exact goal reached' : ', exact goal'));
+    }
   });
 }
 const say = text => { $('status').textContent = text; };
@@ -159,7 +166,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = 'heart';
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -170,6 +177,8 @@ function renderSpecialRules(config) {
     addRule('layers','Layered targets','Number = hits left. A target loses at most one hit per wave.');
   if (config.targets.some(target => target.mode === 'nearby'))
     addRule('nearby','Dashed + targets','Match this cell or a neighbor up/down/left/right.');
+  if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
+    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.');
   if (config.shapes.includes('heart'))
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
   const panel = $('special-rules');
@@ -186,8 +195,15 @@ function selectLevel(id) {
   const instructions = [];
   if (level.targets.length) instructions.push('Clear all marked targets. Marks stay in place.');
   const goals = level.collections ?? [];
-  if (goals.length) instructions.push('Collect ' + goals.map(({shape,count}) => count + ' ' + shape + (count === 1 ? '' : 's')).join(' and ') +
-    ' by matching them anywhere on the board.');
+  if (goals.length) {
+    const allExact = goals.every(goal => goal.mode === 'exact');
+    const someExact = goals.some(goal => goal.mode === 'exact');
+    const amounts = goals.map(({shape,count,mode}) =>
+      (someExact && !allExact ? (mode === 'exact' ? 'exactly ' : 'at least ') : '') +
+      count + ' ' + shape + (count === 1 ? '' : 's'));
+    instructions.push('Collect ' + (allExact ? 'exactly ' : '') + amounts.join(' and ') +
+      ' by matching them anywhere on the board.');
+  }
   $('instructions').textContent = instructions.join(' ');
   renderSpecialRules(level);
 
@@ -200,7 +216,7 @@ function selectLevel(id) {
   reset();
 }
 async function choose(i) {
-  if (busy || dead || solved(state) || state.moves >= level.medals.bronze) return;
+  if (busy || dead || solved(state) || failed(state) || state.moves >= level.medals.bronze) return;
   if (selected === i) {
     selected = -1;
     say('Select a shape.');
@@ -246,6 +262,9 @@ async function choose(i) {
     renderPicker();
     renderMedals();
     say(capitalize(medalFor(level,state.moves)) + '! Solved in '+state.moves+' moves.' + (personalBest ? ' New personal best.' : ''));
+  } else if (failed(state)) {
+    const over = level.collections.filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
+    say('Too many ' + over.join(' and ') + '. Reset to try again.');
   } else if (state.moves === level.medals.bronze) {
     say('Out of moves. Reset to try again.');
   } else if (game.legalSwaps(state).length === 0) {

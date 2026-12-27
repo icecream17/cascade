@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
+import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four] = LEVELS;
+const [one,two,three,four,five] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -31,7 +31,8 @@ function play(level, path) {
       assert.deepEqual(wave.targetHits,expected);
       for (const [index,goal] of (level.collections ?? []).entries()) {
         const count = [...wave.hits].filter(i => wave.before.board[i] === goal.shape).length;
-        assert.equal(wave.after.collectionRemaining[index],Math.max(0,wave.before.collectionRemaining[index]-count));
+        const rest = wave.before.collectionRemaining[index]-count;
+        assert.equal(wave.after.collectionRemaining[index],goal.mode === 'exact' ? rest : Math.max(0,rest));
       }
     }
   }
@@ -105,6 +106,8 @@ test('all puzzles have valid routes at every medal tier', () => {
     [four,[[16,17],[1,2],[12,17],[9,14],[13,14]],'silver'],
     [four,[[16,17],[16,17],[6,7],[11,16],[18,19],[12,17]],'bronze'],
     [four,[[18,23],[8,13],[9,14],[1,6],[15,20],[1,2],[22,23],[12,17],[20,21],[0,5]],'bronze'],
+    [five,[[4,10],[2,8],[15,21],[2,3],[13,19],[0,6]],'silver'],
+    [five,[[2,8],[13,19],[15,21],[2,8],[14,20],[4,10],[12,18]],'bronze'],
   ];
   for (const [level,route,medal] of routes) {
     const state = play(level,route);
@@ -242,4 +245,57 @@ test('revised level 4 has a three-move minimum and uses both diagonals', () => {
     const level = {...four,seed};
     assert.equal(matched(level,createGame(level).start().board).size,0);
   }
+});
+
+test('level 5 is a six-column four-row precision puzzle with a four-move optimum', () => {
+  const game = createGame(five);
+  const initial = game.start();
+  assert.equal(initial.board.length,24);
+  assert.equal(initial.used.length,6);
+  assert(!adjacent(five,5,6),'a row boundary is not an adjacent swap');
+  assert(adjacent(five,0,6));
+  const {counts,wins} = search(five,4);
+  assert.deepEqual(counts.map(({nonwinning,winning,overshot}) => [nonwinning,winning,overshot]),
+    [[5,0,1],[18,0,14],[55,0,56],[160,9,179]]);
+  assert(wins.some(path => JSON.stringify(path) === JSON.stringify(five.solution)));
+  const relaxed = {...five,collections:five.collections.map(({shape,count})=>({shape,count}))};
+  const relaxedGame = createGame(relaxed);
+  assert.deepEqual(relaxedGame.start(),initial);
+  // The exact restriction matters: the same board has a one-move
+  // clear under ordinary (at-least) collection goals.
+  assert.equal(search(relaxed,1).counts[0].winning,1);
+});
+
+test('exact collection tracks overshoot through the whole cascade rather than capping or winning early', () => {
+  const game = createGame(five), start = game.start();
+  const result = game.step(start,8,9);
+  assert.deepEqual(result.state.collectionRemaining,[-1,0]);
+  assert.equal(matched(five,result.state.board).size,0);
+  assert.deepEqual(play(five,[[8,9]]),result.state);
+  assert(failed(result.state));
+  assert(!solved(result.state));
+  assert.deepEqual(game.legalSwaps(result.state),[]);
+  assert.equal(game.step(result.state,2,8),null);
+  assert.deepEqual(game.start(),start);
+  assert.deepEqual(start.collectionRemaining,[6,6]);
+  // For default at-least mode, the identical move clears normally.
+  const loose = {...five,collections:five.collections.map(({shape,count})=>({shape,count}))};
+  const other = createGame(loose), clear = other.step(other.start(),8,9);
+  assert(solved(clear.state));
+  assert(!failed(clear.state));
+  assert.deepEqual(clear.state.collectionRemaining,[0,0]);
+  assert.deepEqual(clear.state.board,result.state.board);
+  assert.throws(()=>validateLevel({...five,collections:[{shape:'circle',count:6,mode:'unknown'}]}));
+});
+
+test('an exact goal reached midway through a cascade can still be lost', () => {
+  const game = createGame(five);
+  let state = game.start();
+  for (const move of [[2,8],[4,10],[7,8]]) state = game.step(state,...move).state;
+  const result = game.step(state,13,14);
+  assert.deepEqual(result.waves.map(w => w.after.collectionRemaining),[[0,3],[0,0],[0,0],[-3,0]]);
+  assert(solved(result.waves[1].after), 'a transient exact total is not a settled win');
+  assert(failed(result.state));
+  assert(!solved(result.state));
+  assert.equal(matched(five,result.state.board).size,0);
 });

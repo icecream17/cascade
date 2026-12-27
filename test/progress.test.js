@@ -44,5 +44,5 @@ test('revising the heart puzzle resets only its previous revision medal', () => 
   const [one,two,three,four] = LEVELS;
   assert.deepEqual([one,two,three,four].map(progress.best),[3,6,7,null]);
   assert(progress.record(four,3));
-  assert.deepEqual(LEVELS.map(createProgress(storage,LEVELS).best),[3,6,7,3]);
+  assert.deepEqual([one,two,three,four].map(createProgress(storage,LEVELS).best),[3,6,7,3]);
 });
