@@ -1,6 +1,7 @@
 import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed} from './engine.js';
 import {LEVELS} from './levels.js';
 import {createProgress} from './progress.js';
+import {settlingTracks, playReplayBatch} from './replay-motion.js';
 
 const $ = id => document.getElementById(id);
 const MEDALS = ['bronze','silver','gold'];
@@ -19,7 +20,7 @@ for (const config of LEVELS) {
 
 let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
-let replay = null;
+let replay = null, activeMotion = null;
 const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
 
 function element(tag, className, text) {
@@ -208,8 +209,8 @@ function renderReplayControls() {
   $('replay-stop').hidden = !replay;
   $('replay-pause').textContent = replay?.paused ? 'Resume' : 'Pause';
 }
-// Replay timing is deliberately independent of reduced-motion animation
-// preference: even without CSS transitions, the user needs reading time.
+// Reduced motion keeps static states visible long enough to understand
+// the solution. A normal replay instead advances on animation completion.
 async function replayWait(token,ms) {
   let remaining = ms;
   while (token === turn && replay && remaining > 0) {
@@ -220,6 +221,61 @@ async function replayWait(token,ms) {
   }
   return token === turn && Boolean(replay);
 }
+function replayUsesMotion() {
+  return !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof Element.prototype.animate === 'function';
+}
+function pieceAt(view,cell) {
+  const frost = view.frostedCells ? new Set(view.frostedCells) : undefined;
+  const frosted = frost?.has(cell) ?? false;
+  return {shape:view.board[cell],cargo:view.delivery?.cell === cell,
+    frost:frosted,trapped:frosted && !frostExposed(level,frost,cell)};
+}
+async function replayMotion(token, options) {
+  const batch = playReplayBatch({board:$('board'),cells,width:level.width,entries:[],...options});
+  activeMotion = batch;
+  batch.setPaused(replay.paused);
+  await batch.finished;
+  batch.dispose();
+  if (activeMotion === batch) activeMotion = null;
+  return token === turn && Boolean(replay);
+}
+async function animateReplaySwap(result, pair, token) {
+  if (!replayUsesMotion()) return replayWait(token,REPLAY_CUE);
+  if (!await replayMotion(token,{cue:pair,duration:420})) return false;
+  const [i,j] = pair;
+  // Draw the post-swap snapshot with just the moving pieces covered.
+  // Their overlays travel from the pre-swap positions; the stationary
+  // layers, bubbles, protection and flag never move.
+  draw(result.waves[0].before);
+  return replayMotion(token,{kind:'swap',duration:420,hidden:pair,entries:[
+    {from:i,to:j,...pieceAt(state,i)},
+    {from:j,to:i,...pieceAt(state,j)}
+  ]});
+}
+async function animateReplayWave(wave, token) {
+  if (!replayUsesMotion()) {
+    if (!await replayWait(token,REPLAY_PHASE)) return false;
+    draw(wave.after);
+    return replayWait(token,REPLAY_PHASE);
+  }
+  const cleared = [...wave.hits].map(to => ({to,...pieceAt(wave.before,to)}));
+  const impacts = [...(wave.impactSources ?? [])].map(to => ({to,impact:true,...pieceAt(wave.before,to)}));
+  const entries = [...cleared,...impacts];
+  if (!await replayMotion(token,{kind:'clear',duration:wave.kind === 'impact' ? 440 : 330,
+    entries,hidden:entries.map(({to})=>to)})) return false;
+
+  // Survivors fall by column, retaining their identity and badges; newly
+  // generated pieces enter from above. We animate against the settled
+  // snapshot, so the queue and cleared-target counters update together.
+  const tracks = settlingTracks(level,wave.hits)
+    .filter(track => track.from !== track.to);
+  draw(wave.after);
+  const entriesFalling = tracks.map(track => ({...track,
+    ...pieceAt(track.from === null ? wave.after : wave.before,track.from ?? track.to)}));
+  const maxDrop = Math.max(...tracks.map(({to,fromRow})=>Math.floor(to/level.width)-fromRow));
+  return replayMotion(token,{kind:'settle',duration:Math.min(680,300+maxDrop*65),
+    entries:entriesFalling,hidden:tracks.map(({to})=>to)});
+}
 // One authoritative renderer for hand-play and demonstration. Reset, stop,
 // or a level switch invalidates the token; no stale animation may draw.
 async function animateWaves(result,token,replayMode = false) {
@@ -228,15 +284,11 @@ async function animateWaves(result,token,replayMode = false) {
     say(prefix+'Cascade '+(k+1)+' of '+result.waves.length+(wave.kind === 'impact' ? ' · heavy impact' : ''));
     draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
     if (replayMode) {
-      if (!await replayWait(token,REPLAY_PHASE)) return false;
+      if (!await animateReplayWave(wave,token)) return false;
     } else {
       await pause();
       if (token !== turn) return false;
-    }
-    draw(wave.after);
-    if (replayMode) {
-      if (!await replayWait(token,REPLAY_PHASE)) return false;
-    } else {
+      draw(wave.after);
       await pause();
       if (token !== turn) return false;
     }
@@ -245,6 +297,8 @@ async function animateWaves(result,token,replayMode = false) {
 }
 function reset() {
   turn++;
+  activeMotion?.dispose();
+  activeMotion = null;
   replay = null;
   state = game.start();
   selected = -1;
@@ -411,10 +465,10 @@ async function playSolution() {
       replay.pair = pair;
       say('Solution move '+replay.move+'/'+replay.total+': swap '+labelCell(pair[0])+' ↔ '+labelCell(pair[1]));
       draw();
-      if (!await replayWait(token,REPLAY_CUE)) return;
-      replay.pair = null;
       const result = game.step(state,...pair);
       if (!result) throw new Error('Invalid saved solution move');
+      if (!await animateReplaySwap(result,pair,token)) return;
+      replay.pair = null;
       if (!await animateWaves(result,token,true)) return;
       state = result.state;
     }
@@ -436,6 +490,7 @@ $('play-solution').addEventListener('click',playSolution);
 $('replay-pause').addEventListener('click',() => {
   if (!replay) return;
   replay.paused = !replay.paused;
+  activeMotion?.setPaused(replay.paused);
   renderReplayControls();
 });
 $('replay-stop').addEventListener('click',() => {

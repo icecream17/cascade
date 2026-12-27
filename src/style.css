@@ -119,3 +119,16 @@
     main:is([data-tall="true"],[data-complex="true"]) .play-area{grid-area:play}
     main:is([data-tall="true"],[data-complex="true"]) .after-board{grid-area:after}
   }
+
+  /* Demo overlays are visual only. Cell buttons, stationary goal marks
+     and the authoritative engine snapshots remain the interactive board. */
+  .board{position:relative}
+  .replay-motion{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;border-radius:inherit}
+  .motion-piece{position:absolute;display:grid;place-items:center;border-radius:5px;pointer-events:none;will-change:transform}
+  .motion-piece .shape{transition:none}
+  .motion-cargo::before{content:"";position:absolute;width:90%;aspect-ratio:1;border:2px solid var(--ink);border-radius:50%}
+  .motion-frost{background:var(--frost-fill);border:1px solid var(--frost-edge)}
+  .motion-hidden .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
+  .motion-hidden.frosted{background:var(--tile)}
+  .motion-hidden.frosted:not(.destination){border-color:var(--edge)}
+  .motion-hidden.frost-trapped:not(.target):not(.protected){box-shadow:none}

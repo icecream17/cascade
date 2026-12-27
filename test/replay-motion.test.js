@@ -1,0 +1,44 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {settlingTracks} from '../src/replay-motion.js';
+import {createGame} from '../src/engine.js';
+import {LEVELS} from '../src/levels.js';
+
+test('fall trajectories preserve survivors and queue order, including empty columns',()=>{
+  assert.deepEqual(settlingTracks({width:2,height:3},new Set([0,2,3,4])),[
+    {from:null,fromRow:-1,to:4},{from:null,fromRow:-2,to:2},{from:null,fromRow:-3,to:0},
+    {from:5,fromRow:2,to:5},{from:1,fromRow:0,to:3},{from:null,fromRow:-1,to:1},
+  ]);
+});
+
+for (const level of LEVELS) test(level.id+' replay trajectories preserve actual pieces, frost, cargo and refills',()=>{
+  const game=createGame(level);
+  let state=game.start();
+  for(const pair of level.solution){
+    const result=game.step(state,...pair);
+    for(const wave of result.waves){
+      const {before,after,hits}=wave;
+      const tracks=settlingTracks(level,hits);
+      assert.equal(tracks.length,before.board.length);
+      assert.equal(new Set(tracks.map(t=>t.to)).size,tracks.length);
+      for(const track of tracks){
+        const {from,fromRow,to}=track;
+        const col=to%level.width;
+        if(from!==null){
+          assert(!hits.has(from));
+          assert.equal(from%level.width,col);
+          assert.equal(after.board[to],before.board[from]);
+          assert.equal(after.delivery?.cell===to,before.delivery?.cell===from);
+          assert.equal(after.frostedCells?.includes(to)??false,before.frostedCells?.includes(from)??false);
+        } else {
+          const offset=-fromRow-1;
+          assert.equal(after.board[to],game.refillAt(col,before.used[col]+offset));
+          assert.notEqual(after.delivery?.cell,to);
+          assert(!after.frostedCells?.includes(to));
+        }
+        assert(fromRow<=Math.floor(to/level.width));
+      }
+    }
+    state=result.state;
+  }
+});

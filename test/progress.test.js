@@ -57,7 +57,16 @@ test('former level 11 keeps its best when displayed as level 12, new opener star
   assert.equal(former.id,'test-11');
   assert.equal(progress.best(opener),null);
   assert.equal(progress.best(former),4);
-  assert(progress.record(opener,3));
+  assert(progress.record(opener,opener.medals.gold));
   assert.equal(createProgress(storage,LEVELS).best(former),4);
-  assert.equal(createProgress(storage,LEVELS).best(opener),3);
+  assert.equal(createProgress(storage,LEVELS).best(opener),opener.medals.gold);
+});
+
+test('redesigned levels 9–11 ignore stale scores; adjacent unchanged puzzles keep theirs',()=>{
+  const values=new Map([['cascade:best:v1',JSON.stringify({'test-8@1':4,'test-9@1':3,'test-10@1':3,'frost-intro@1':3,'test-11@1':4})]]);
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const progress=createProgress(storage,LEVELS);
+  assert.deepEqual(LEVELS.slice(7).map(progress.best),[4,null,null,null,4]);
+  for(const level of LEVELS.slice(8,11))assert(progress.record(level,level.medals.gold));
+  assert.deepEqual(LEVELS.slice(7).map(createProgress(storage,LEVELS).best),[4,4,4,5,4]);
 });

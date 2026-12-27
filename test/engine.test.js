@@ -5,7 +5,10 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six,seven,eight,nine,ten,eleven,twelve] = LEVELS;
+// Earlier public revisions remain engine regression fixtures, not selectable puzzles.
+const RETIRED_LEVELS=JSON.parse(readFileSync(new URL('./retired-levels.json',import.meta.url),'utf8'));
+const [one,two,three,four,five,six,seven,eight,nineR2,tenR2,elevenR2,twelve] = LEVELS;
+const [nine,ten,eleven] = RETIRED_LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -491,7 +494,7 @@ test('level 8 combines established rules and each special ability independently 
   assert(solved(play(eight,eight.solution)));
 });
 
-test('level 9 transport minimum is three moves, with two routes and deliberate lateral movement',()=>{
+test('retired level 9 transport minimum is three moves, with two routes and deliberate lateral movement',()=>{
   const result=search(nine,3);
   assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.cargoLost]),[[9,0,3],[77,0,12],[502,2,117]]);
   assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(nine.solution)));
@@ -556,7 +559,7 @@ test('a cargo temporarily at the flag but destroyed before settling does not win
   assert.equal(matched(nine,result.state.board).size,0);
 });
 
-test('level 10 has a three-move minimum; protection prevents a one-move double bubble clear',()=>{
+test('retired level 10 has a three-move minimum; protection prevents a one-move double bubble clear',()=>{
   const result=search(ten,3);
   assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.breached]),[[4,0,2],[17,0,21],[89,4,63]]);
   assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(ten.solution)));
@@ -577,7 +580,7 @@ test('level 10 has a three-move minimum; protection prevents a one-move double b
   assert.deepEqual(game.start(),initial);
 });
 
-test('level 10 geometry forces each bubble to be popped by an indirect horizontal match',()=>{
+test('retired level 10 geometry forces each bubble to be popped by an indirect horizontal match',()=>{
   const {width,height}=ten, forbidden=new Set(ten.protectedCells);
   // Enumerate all straight triples in this classic palette. Longer matches
   // contain such triples, so the only safe ways to pop a corner bubble
@@ -635,7 +638,7 @@ test('level 12 cargo, bubbles and heavy impacts interact without new rules',()=>
   assert(solved(play(twelve,twelve.solution)));
 });
 
-test('level 11 frost intro has a three-move minimum and eight gold routes',()=>{
+test('retired level 11 frost intro has a three-move minimum and eight gold routes',()=>{
   const result=search(eleven,3);
   assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[9,0],[87,0],[753,8]]);
   assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(eleven.solution)));
@@ -662,4 +665,90 @@ test('level 11 frost intro has a three-move minimum and eight gold routes',()=>{
   assert.throws(()=>validateLevel({...eleven,frostedCells:[24,24]}));
   assert.throws(()=>validateLevel({...eleven,frostedCells:[25]}));
   assert.throws(()=>validateLevel({...eleven,frostedCells:[]}));
+});
+
+test('revised level 9 requires staging before moving the cargo; no lucky opening clears',()=>{
+  const result=search(nineR2,4);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[16,0],[68,0],[283,4]]);
+  assert(result.wins.every(path=>JSON.stringify(path.slice(0,2))==='[[13,14],[15,16]]'));
+  const game=createGame(nineR2),initial=game.start();
+  const first=game.step(initial,...nineR2.solution[0]);
+  assert.equal(first.state.delivery.cell,initial.delivery.cell,'a preparatory move, not cargo progress');
+  assert.deepEqual([...first.waves[0].hits].sort((a,b)=>a-b),[4,8,9,13,14,18]);
+  // Only after this double vertical clear does the row beneath the cargo
+  // offer a horizontal triple in the required place.
+  assert.equal(game.step(initial,...nineR2.solution[1]),null);
+  const locations=[],waves=[];
+  let state=initial;
+  for(const move of nineR2.solution){
+    const r=game.step(state,...move);
+    locations.push(r.state.delivery.cell);
+    waves.push(r.waves.length);
+    state=r.state;
+  }
+  assert.deepEqual(locations,[2,7,12,17]);
+  assert.deepEqual(waves,[1,1,1,1]);
+  assert(solved(state));
+});
+
+test('revised level 10 forces both corner bubbles to be reached by diagonal hearts',()=>{
+  const result=search(tenR2,4,{keepWins:30});
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.breached]),[[2,0,3],[10,0,12],[40,0,60],[188,11,226]]);
+  assert(result.wins.every(path=>path[0].join(',')==='10,11'));
+  assert.equal(search({...tenR2,protectedCells:[]},1).counts[0].winning,2);
+  const {width,height}=tenR2, forbidden=new Set(tenR2.protectedCells);
+  // Independent geometry check: ordinary triples cannot reach either
+  // bubble without clearing a protected position. Only the diagonal
+  // through each corner is possible. Longer lines contain a triple.
+  const orthogonal=[],diagonal=[];
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    for(const [dx,dy] of [[1,0],[0,1],[1,1],[-1,1]]){
+      if(x+2*dx<0||x+2*dx>=width||y+2*dy>=height)continue;
+      const cells=Array.from({length:3},(_,n)=>(y+n*dy)*width+x+n*dx);
+      (dx&&dy?diagonal:orthogonal).push(cells);
+    }
+  }
+  for(const target of tenR2.targets){
+    const safe=triples=>triples.filter(cells=>!cells.some(c=>forbidden.has(c))&&targetHit(tenR2,target,new Set(cells)));
+    assert.deepEqual(safe(orthogonal),[]);
+    assert.deepEqual(safe(diagonal),target.cell===20?[[12,16,20]]:[[12,18,24]]);
+  }
+  const game=createGame(tenR2),initial=game.start();
+  let state=initial;
+  const popped=[];
+  for(const move of tenR2.solution){
+    const r=game.step(state,...move);
+    for(const wave of r.waves)for(const cell of wave.targetHits){
+      assert(wave.hits.has(cell));
+      assert.equal(wave.before.board[cell],'heart');
+      popped.push(cell);
+    }
+    state=r.state;
+  }
+  assert.deepEqual(popped,[24,20]);
+  assert(solved(state));
+});
+
+test('revised frost bank requires a five-move setup and unlocks a previously trapped double-row clear',()=>{
+  const {counts,wins}=search(elevenR2,5);
+  assert.deepEqual(counts.map(c=>[c.nonwinning,c.winning]),[[5,0],[27,0],[145,0],[878,0],[5908,11]]);
+  assert(wins.every(path=>path.some(move=>move.join(',')==='15,20')));
+  const game=createGame(elevenR2),start=game.start(),pair=[15,20];
+  assert.deepEqual(start.frostedCells.filter(i=>!frostExposed(elevenR2,new Set(start.frostedCells),i)),[20,21,22,23,24]);
+  assert.equal(game.step(start,...pair),null);
+  const swap=start.board.slice();
+  [swap[18],swap[23]]=[swap[23],swap[18]];
+  assert(matched(elevenR2,swap).size>0,'the tempting swap matches but frost blocks it');
+  assert.equal(game.step(start,18,23),null);
+  const first=game.step(start,...elevenR2.solution[0]);
+  assert.equal(first.state.frostedCells.length,10,'the first move creates a setup without directly removing frost');
+  const second=game.step(first.state,...elevenR2.solution[1]);
+  assert.equal(second.state.frostedCells.length,8);
+  assert(frostExposed(elevenR2,new Set(second.state.frostedCells),20));
+  const third=game.step(second.state,...pair);
+  assert(third);
+  assert.equal(third.waves.length,1);
+  assert.equal(third.waves[0].hits.size,6,'two rows match simultaneously');
+  assert.equal(third.state.frostedCells.length,4);
+  assert(solved(play(elevenR2,elevenR2.solution)));
 });

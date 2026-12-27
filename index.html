@@ -126,6 +126,19 @@
     main:is([data-tall="true"],[data-complex="true"]) .play-area{grid-area:play}
     main:is([data-tall="true"],[data-complex="true"]) .after-board{grid-area:after}
   }
+
+  /* Demo overlays are visual only. Cell buttons, stationary goal marks
+     and the authoritative engine snapshots remain the interactive board. */
+  .board{position:relative}
+  .replay-motion{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;border-radius:inherit}
+  .motion-piece{position:absolute;display:grid;place-items:center;border-radius:5px;pointer-events:none;will-change:transform}
+  .motion-piece .shape{transition:none}
+  .motion-cargo::before{content:"";position:absolute;width:90%;aspect-ratio:1;border:2px solid var(--ink);border-radius:50%}
+  .motion-frost{background:var(--frost-fill);border:1px solid var(--frost-edge)}
+  .motion-hidden .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
+  .motion-hidden.frosted{background:var(--tile)}
+  .motion-hidden.frosted:not(.destination){border-color:var(--edge)}
+  .motion-hidden.frost-trapped:not(.target):not(.protected){box-shadow:none}
 </style>
 </head>
 <body>
@@ -499,42 +512,42 @@
     },
     {
       id: "test-9",
-      revision: 1,
+      revision: 2,
       title: "test level 9",
       width: 5,
       height: 5,
-      seed: 404,
+      seed: 91,
       shapes: [...CLASSIC_SHAPES],
       targets: [],
-      delivery: { start: 2, destination: 21 },
-      medals: { gold: 3, silver: 5, bronze: 10 },
-      solution: [[1, 2], [5, 10], [21, 22]]
+      delivery: { start: 2, destination: 17 },
+      medals: { gold: 4, silver: 6, bronze: 10 },
+      solution: [[13, 14], [15, 16], [6, 11], [17, 22]]
     },
     {
       id: "test-10",
-      revision: 1,
+      revision: 2,
       title: "test level 10",
-      width: 6,
+      width: 5,
       height: 5,
-      seed: 546,
-      shapes: [...CLASSIC_SHAPES],
-      targets: [24, 29].map((cell) => ({ cell, hits: 1, mode: "nearby" })),
-      protectedCells: [12, 17, 25, 28],
-      medals: { gold: 3, silver: 5, bronze: 10 },
-      solution: [[20, 21], [15, 16], [21, 27]]
+      seed: 270,
+      shapes: ["circle", "square", "triangle", "heart"],
+      targets: [20, 24].map((cell) => ({ cell, hits: 1, mode: "nearby" })),
+      protectedCells: [10, 14, 15, 19, 21, 23],
+      medals: { gold: 4, silver: 6, bronze: 10 },
+      solution: [[10, 11], [17, 18], [2, 7], [15, 16]]
     },
     {
       id: "frost-intro",
-      revision: 1,
+      revision: 2,
       title: "test level 11",
       width: 5,
       height: 5,
-      seed: 12,
+      seed: 4,
       shapes: [...CLASSIC_SHAPES],
       targets: [],
-      frostedCells: [17, 18, 19, 22, 23, 24],
-      medals: { gold: 3, silver: 5, bronze: 10 },
-      solution: [[11, 12], [18, 23], [21, 22]]
+      frostedCells: [15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+      medals: { gold: 5, silver: 9, bronze: 14 },
+      solution: [[11, 12], [11, 16], [15, 20], [12, 17], [13, 14]]
     },
     {
       // Formerly displayed as test level 11. Retain its stable ID, seed,
@@ -581,6 +594,116 @@
     return { best, record };
   }
 
+  // src/replay-motion.js
+  function settlingTracks({ width, height }, hits) {
+    const tracks = [];
+    for (let col = 0; col < width; col++) {
+      let row = height - 1;
+      for (let fromRow = height - 1; fromRow >= 0; fromRow--) {
+        const from = fromRow * width + col;
+        if (!hits.has(from)) tracks.push({ from, fromRow, to: row-- * width + col });
+      }
+      const refillCount = row + 1;
+      while (row >= 0) {
+        tracks.push({ from: null, fromRow: row - refillCount, to: row * width + col });
+        row--;
+      }
+    }
+    return tracks;
+  }
+  var translate = (x, y) => `translate(${x}px,${y}px)`;
+  function playReplayBatch({ board, cells: cells2, width, entries, hidden = [], cue = [], duration, kind }) {
+    const animations = [];
+    const hiddenButtons = hidden.map((i) => cells2[i].button);
+    let overlay;
+    if (entries.length) {
+      overlay = document.createElement("div");
+      overlay.className = "replay-motion";
+      overlay.setAttribute("aria-hidden", "true");
+      board.append(overlay);
+      const origin = overlay.getBoundingClientRect();
+      const rects = cells2.map(({ button }) => button.getBoundingClientRect());
+      const rowPitch = rects[width].top - rects[0].top;
+      for (const { to, from, fromRow, shape, cargo, frost, trapped, impact } of entries) {
+        const rect = rects[to];
+        const piece = document.createElement("div");
+        piece.className = "motion-piece";
+        if (cargo) piece.classList.add("motion-cargo");
+        if (frost) piece.classList.add("motion-frost");
+        piece.style.left = rect.left - origin.left + "px";
+        piece.style.top = rect.top - origin.top + "px";
+        piece.style.width = rect.width + "px";
+        piece.style.height = rect.height + "px";
+        const glyph = document.createElement("span");
+        glyph.className = "shape";
+        glyph.dataset.kind = shape;
+        piece.append(glyph);
+        if (frost) {
+          const badge = document.createElement("span");
+          badge.className = "frost-badge";
+          badge.textContent = trapped ? "\u2745\xD7" : "\u2745";
+          piece.append(badge);
+        }
+        overlay.append(piece);
+        let frames;
+        if (kind === "swap") {
+          const x = rects[from].left - rect.left, y = rects[from].top - rect.top;
+          const arc = rect.width * 0.15;
+          frames = [
+            { transform: translate(x, y) },
+            { transform: translate(x / 2 - Math.sign(y) * arc, y / 2 + Math.sign(x) * arc), offset: 0.5 },
+            { transform: translate(0, 0) }
+          ];
+        } else if (kind === "settle") {
+          const y = (fromRow - Math.floor(to / width)) * rowPitch;
+          frames = [{ transform: translate(0, y) }, { transform: translate(0, 0) }];
+        } else {
+          frames = impact ? [
+            { transform: "translateY(0)" },
+            { transform: "translateY(15%)", offset: 0.4 },
+            { transform: "translateY(0)" }
+          ] : [
+            { transform: "scale(1)", opacity: 1 },
+            { transform: "scale(1.11)", opacity: 1, offset: 0.27 },
+            { transform: "scale(.15)", opacity: 0 }
+          ];
+        }
+        animations.push(piece.animate(frames, {
+          duration,
+          fill: "both",
+          easing: kind === "settle" ? "cubic-bezier(.4,0,.8,1)" : "ease-in-out"
+        }));
+      }
+    }
+    for (const i of cue) animations.push(cells2[i].button.animate([
+      { outlineOffset: "-3px" },
+      { outlineOffset: "-8px" },
+      { outlineOffset: "-3px" }
+    ], { duration, easing: "ease-in-out" }));
+    for (const button of hiddenButtons) button.classList.add("motion-hidden");
+    const finished = Promise.all(animations.map((animation) => animation.finished.catch(() => {
+    })));
+    let disposed = false;
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const animation of animations) animation.cancel();
+      for (const button of hiddenButtons) button.classList.remove("motion-hidden");
+      overlay?.remove();
+    }
+    return {
+      finished,
+      dispose,
+      setPaused(paused) {
+        if (disposed) return;
+        for (const animation of animations) if (animation.playState !== "finished") {
+          if (paused) animation.pause();
+          else animation.play();
+        }
+      }
+    };
+  }
+
   // src/app.js
   var $ = (id) => document.getElementById(id);
   var MEDALS = ["bronze", "silver", "gold"];
@@ -611,6 +734,7 @@
   var dead = false;
   var turn = 0;
   var replay = null;
+  var activeMotion = null;
   var REPLAY_CUE = 1e3;
   var REPLAY_PHASE = 550;
   function element(tag, className, text) {
@@ -801,21 +925,78 @@
     }
     return token === turn && Boolean(replay);
   }
+  function replayUsesMotion() {
+    return !matchMedia("(prefers-reduced-motion: reduce)").matches && typeof Element.prototype.animate === "function";
+  }
+  function pieceAt(view, cell) {
+    const frost = view.frostedCells ? new Set(view.frostedCells) : void 0;
+    const frosted = frost?.has(cell) ?? false;
+    return {
+      shape: view.board[cell],
+      cargo: view.delivery?.cell === cell,
+      frost: frosted,
+      trapped: frosted && !frostExposed(level, frost, cell)
+    };
+  }
+  async function replayMotion(token, options) {
+    const batch = playReplayBatch({ board: $("board"), cells, width: level.width, entries: [], ...options });
+    activeMotion = batch;
+    batch.setPaused(replay.paused);
+    await batch.finished;
+    batch.dispose();
+    if (activeMotion === batch) activeMotion = null;
+    return token === turn && Boolean(replay);
+  }
+  async function animateReplaySwap(result, pair, token) {
+    if (!replayUsesMotion()) return replayWait(token, REPLAY_CUE);
+    if (!await replayMotion(token, { cue: pair, duration: 420 })) return false;
+    const [i, j] = pair;
+    draw(result.waves[0].before);
+    return replayMotion(token, { kind: "swap", duration: 420, hidden: pair, entries: [
+      { from: i, to: j, ...pieceAt(state, i) },
+      { from: j, to: i, ...pieceAt(state, j) }
+    ] });
+  }
+  async function animateReplayWave(wave, token) {
+    if (!replayUsesMotion()) {
+      if (!await replayWait(token, REPLAY_PHASE)) return false;
+      draw(wave.after);
+      return replayWait(token, REPLAY_PHASE);
+    }
+    const cleared = [...wave.hits].map((to) => ({ to, ...pieceAt(wave.before, to) }));
+    const impacts = [...wave.impactSources ?? []].map((to) => ({ to, impact: true, ...pieceAt(wave.before, to) }));
+    const entries = [...cleared, ...impacts];
+    if (!await replayMotion(token, {
+      kind: "clear",
+      duration: wave.kind === "impact" ? 440 : 330,
+      entries,
+      hidden: entries.map(({ to }) => to)
+    })) return false;
+    const tracks = settlingTracks(level, wave.hits).filter((track) => track.from !== track.to);
+    draw(wave.after);
+    const entriesFalling = tracks.map((track) => ({
+      ...track,
+      ...pieceAt(track.from === null ? wave.after : wave.before, track.from ?? track.to)
+    }));
+    const maxDrop = Math.max(...tracks.map(({ to, fromRow }) => Math.floor(to / level.width) - fromRow));
+    return replayMotion(token, {
+      kind: "settle",
+      duration: Math.min(680, 300 + maxDrop * 65),
+      entries: entriesFalling,
+      hidden: tracks.map(({ to }) => to)
+    });
+  }
   async function animateWaves(result, token, replayMode = false) {
     for (const [k, wave] of result.waves.entries()) {
       const prefix = replayMode ? "Solution move " + replay.move + "/" + replay.total + " \xB7 " : "";
       say(prefix + "Cascade " + (k + 1) + " of " + result.waves.length + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
       if (replayMode) {
-        if (!await replayWait(token, REPLAY_PHASE)) return false;
+        if (!await animateReplayWave(wave, token)) return false;
       } else {
         await pause();
         if (token !== turn) return false;
-      }
-      draw(wave.after);
-      if (replayMode) {
-        if (!await replayWait(token, REPLAY_PHASE)) return false;
-      } else {
+        draw(wave.after);
         await pause();
         if (token !== turn) return false;
       }
@@ -824,6 +1005,8 @@
   }
   function reset() {
     turn++;
+    activeMotion?.dispose();
+    activeMotion = null;
     replay = null;
     state = game.start();
     selected = -1;
@@ -981,10 +1164,10 @@
         replay.pair = pair;
         say("Solution move " + replay.move + "/" + replay.total + ": swap " + labelCell(pair[0]) + " \u2194 " + labelCell(pair[1]));
         draw();
-        if (!await replayWait(token, REPLAY_CUE)) return;
-        replay.pair = null;
         const result = game.step(state, ...pair);
         if (!result) throw new Error("Invalid saved solution move");
+        if (!await animateReplaySwap(result, pair, token)) return;
+        replay.pair = null;
         if (!await animateWaves(result, token, true)) return;
         state = result.state;
       }
@@ -1006,6 +1189,7 @@
   $("replay-pause").addEventListener("click", () => {
     if (!replay) return;
     replay.paused = !replay.paused;
+    activeMotion?.setPaused(replay.paused);
     renderReplayControls();
   });
   $("replay-stop").addEventListener("click", () => {
