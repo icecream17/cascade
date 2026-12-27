@@ -1,7 +1,7 @@
 // Pure, deterministic rules. No UI, timers, persistence or ambient randomness.
 // Never extend CLASSIC_SHAPES: an existing palette is part of its seed.
 export const CLASSIC_SHAPES = Object.freeze(['circle','square','triangle','star']);
-export const SHAPES = Object.freeze([...CLASSIC_SHAPES,'heart']);
+export const SHAPES = Object.freeze([...CLASSIC_SHAPES,'heart','trapezoid']);
 const ORTHOGONAL = [[1,0],[0,1]];
 const HEART_DIRECTIONS = [...ORTHOGONAL,[-1,1],[1,1]]; // both diagonals
 const directionsFor = shape => shape === 'heart' ? HEART_DIRECTIONS : ORTHOGONAL;
@@ -103,6 +103,7 @@ export function createGame(level) {
   validateLevel(level);
   const {width, height, seed, shapes, targets, collections = [], protectedCells = []} = level;
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
+  const hasHeavy = shapes.includes('trapezoid');
   const r = rng(seed), board = [];
   for (let i = 0; i < width * height; i++) {
     const x = i % width, y = Math.floor(i / width);
@@ -139,6 +140,11 @@ export function createGame(level) {
     if (!hits.size) return null;
     const moves = state.moves + 1, waves = [];
     let waveCount = 0;
+    // Each match wave can have one simultaneous impact sub-wave. Resolve
+    // those impacts before detecting new matches. Impact settling itself
+    // never re-triggers weight, and freshly arriving pieces don't hit yet.
+    let impactSources;
+    let impactWave = false;
     while (hits.size) {
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
@@ -150,12 +156,12 @@ export function createGame(level) {
           if (recordWaves) targetHits.add(target.cell);
         }
       }
-      // A protection belongs to the position, not the piece. A match at
+      // A protection belongs to the position, not the piece. A clear at
       // the position breaches it irreversibly, including a later cascade.
       if (breachedCells) for (const cell of protectedCells) {
         if (hits.has(cell)) breachedCells.add(cell);
       }
-      // Count matched pieces before gravity, once per cell even if they
+      // Count cleared pieces before gravity, once per cell even if they
       // participate in multiple intersecting runs or match directions.
       if (collectionIndex.size) for (const cell of hits) {
         const index = collectionIndex.get(b[cell]);
@@ -163,16 +169,35 @@ export function createGame(level) {
           collectionRemaining[index]--;
         }
       }
+      const fallingHeavy = hasHeavy && !impactWave ? new Set() : null;
       for (let col = 0; col < width; col++) {
         let write = height - 1;
         for (let row = height - 1; row >= 0; row--) {
           const cell = row * width + col;
-          if (!hits.has(cell)) b[write-- * width + col] = b[cell];
+          if (!hits.has(cell)) {
+            const landing = write * width + col;
+            // Original row < destination row means this existing piece
+            // actually fell. A bottom-row landing has nothing below it.
+            if (fallingHeavy && b[cell] === 'trapezoid' && write > row && write < height - 1) {
+              fallingHeavy.add(landing);
+            }
+            b[landing] = b[cell];
+            write--;
+          }
         }
         while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
       }
-      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells)});
-      hits = matched(level,b);
+      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells),
+        ...(impactWave ? {kind:'impact',impactSources} : {})});
+      if (fallingHeavy?.size) {
+        impactSources = fallingHeavy;
+        hits = new Set([...fallingHeavy].map(cell => cell + width));
+        impactWave = true;
+      } else {
+        impactSources = undefined;
+        impactWave = false;
+        hits = matched(level,b);
+      }
     }
     return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells),waves,waveCount};
   }

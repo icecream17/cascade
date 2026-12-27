@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two,three,four,five,six] = LEVELS;
+const [one,two,three,four,five,six,seven] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -97,28 +98,18 @@ test('intersecting horizontal and vertical matches inflict one hit per wave', ()
   assert.equal(waves[0].after.remaining[12],3);
 });
 
-test('all puzzles have valid routes at every medal tier', () => {
-  const routes = [
-    [one,[[12,17],[13,14],[15,20],[11,12],[7,8]],'silver'],
-    [one,[[15,20],[15,16],[1,2],[10,11],[3,4],[1,6]],'bronze'],
-    [two,[[12,17],[7,8],[7,12],[14,19],[13,18]],'silver'],
-    [two,[[2,7],[11,16],[6,7],[12,13],[0,5],[6,11],[21,22]],'bronze'],
-    [two,[[4,9],[12,17],[2,7],[9,14],[11,12],[2,7],[0,1],[10,15],[16,21],[21,22]],'bronze'],
-    [three,[[3,8],[2,3],[15,20],[16,21],[15,16],[1,2],[21,22]],'silver'],
-    [three,[[2,7],[15,20],[16,21],[12,13],[8,13],[16,17],[17,22],[18,23]],'bronze'],
-    [three,[[3,8],[11,16],[0,1],[21,22],[9,14],[17,22],[1,6],[4,9],[12,17],[8,9],[15,16],[13,14]],'bronze'],
-    [four,[[16,17],[1,2],[12,17],[9,14],[13,14]],'silver'],
-    [four,[[16,17],[16,17],[6,7],[11,16],[18,19],[12,17]],'bronze'],
-    [four,[[18,23],[8,13],[9,14],[1,6],[15,20],[1,2],[22,23],[12,17],[20,21],[0,5]],'bronze'],
-    [five,[[4,10],[2,8],[15,21],[2,3],[13,19],[0,6]],'silver'],
-    [five,[[2,8],[13,19],[15,21],[2,8],[14,20],[4,10],[12,18]],'bronze'],
-    [six,[[8,13],[0,5],[16,21],[5,6],[3,8],[4,9],[8,9]],'silver'],
-    [six,[[11,12],[7,12],[5,10],[13,18],[13,14],[2,3],[3,4],[18,19],[18,23],[6,7]],'bronze'],
-  ];
-  for (const [level,route,medal] of routes) {
-    const state = play(level,route);
-    assert(solved(state));
-    assert.equal(medalFor(level,state.moves),medal);
+test('every move count from gold through bronze is reachable in every published level', () => {
+  const routes=JSON.parse(readFileSync(new URL('./medal-routes.json',import.meta.url),'utf8'));
+  for (const level of LEVELS) {
+    for(let moves=level.medals.gold;moves<=level.medals.bronze;moves++){
+      const route=routes[level.id][moves];
+      assert(route, level.id+' missing exact '+moves+'-move witness');
+      const state=play(level,route);
+      assert(solved(state));
+      assert.equal(state.moves,moves);
+      const expected=moves<=level.medals.gold?'gold':moves<=level.medals.silver?'silver':'bronze';
+      assert.equal(medalFor(level,state.moves),expected);
+    }
   }
   assert.equal(medalFor(one,11),null);
   assert.equal(medalFor(one,0),null);
@@ -348,4 +339,92 @@ test('protection can fail after the last positive target was cleared in the same
   assert(failed(result.state));
   assert(!solved(result.state));
   assert.equal(matched(six,result.state.board).size,0);
+});
+
+test('level 5 exhaustive uncapped histories prove every length 4 through 11 exists and no longer clear does',()=>{
+  const generous={...five,medals:{...five.medals,bronze:30}};
+  const result=search(generous,30,{keepWins:0});
+  assert.deepEqual(result.counts.map(c=>c.winning),[0,0,0,9,146,961,2870,4539,4167,1576,317]);
+  assert.equal(result.counts.at(-1).nonwinning,0);
+  assert.equal(result.counts.at(-1).depth,11);
+});
+
+test('level 7 needs four moves with heavy trapezoids, five with ordinary stars',()=>{
+  const result=search(seven,4);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[13,0],[96,0],[705,0],[5453,5]]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(seven.solution)));
+  const plain={...seven,shapes:[...CLASSIC_SHAPES]};
+  const rename=b=>b.map(s=>s==='trapezoid'?'star':s);
+  const heavy=createGame(seven), ordinary=createGame(plain);
+  assert.deepEqual(rename(heavy.start().board),ordinary.start().board);
+  for(let col=0;col<seven.width;col++)for(let i=0;i<200;i++){
+    assert.equal(rename([heavy.refillAt(col,i)])[0],ordinary.refillAt(col,i));
+  }
+  assert.deepEqual(search(plain,5).counts.map(c=>c.winning),[0,0,0,0,6]);
+  const opening=heavy.step(heavy.start(),14,18);
+  assert.deepEqual(opening.waves.map(w=>w.after.remaining[26]),[1,0]);
+  assert.deepEqual(opening.waves[1].impactSources,new Set([22]));
+  assert.deepEqual(opening.waves[1].hits,new Set([26]));
+  assert.equal(opening.waves[1].before.board[26],'trapezoid');
+});
+
+test('impact phases use only on-board falling heavies after matches, independent of refill or scan order',()=>{
+  const game=createGame(seven);
+  let checked=0,multiple=0;
+  for(const move of game.legalSwaps(game.start())) {
+    const result=game.step(game.start(),...move);
+    for(const [i,wave] of result.waves.entries()){
+      if(wave.kind==='impact') {
+        const last=result.waves[i-1];
+        assert(last && last.kind!=='impact','impact never immediately retriggers impact');
+        // Independent calculation: for every surviving heavy, its distance
+        // fallen equals the number of cleared cells below it in its column.
+        const expected=new Set();
+        for(const [cell,shape] of last.before.board.entries()){
+          if(shape!=='trapezoid'||last.hits.has(cell))continue;
+          const below=[...last.hits].filter(hit=>hit>cell&&hit%seven.width===cell%seven.width).length;
+          const landing=cell+below*seven.width;
+          if(below>0&&landing+seven.width<seven.width*seven.height)expected.add(landing);
+        }
+        assert.deepEqual(wave.impactSources,expected);
+        assert.deepEqual(wave.hits,new Set([...expected].map(cell=>cell+seven.width)));
+        assert([...expected].every(cell=>wave.before.board[cell]==='trapezoid'));
+        checked++;
+        if(expected.size>1)multiple++;
+      } else {
+        assert.deepEqual(wave.hits,matched(seven,wave.before.board));
+        const expected=new Set();
+        for(const [cell,shape] of wave.before.board.entries()){
+          if(shape!=='trapezoid'||wave.hits.has(cell))continue;
+          const below=[...wave.hits].filter(hit=>hit>cell&&hit%seven.width===cell%seven.width).length;
+          const landing=cell+below*seven.width;
+          if(below>0&&landing+seven.width<seven.width*seven.height)expected.add(landing);
+        }
+        assert.equal(result.waves[i+1]?.kind==='impact',expected.size>0);
+      }
+      assert.deepEqual(wave.after.board, /* verify compaction and queue ordering independently */
+        Array.from({length:seven.width},(_,col)=>{
+          const kept=wave.before.board.filter((_,cell)=>cell%seven.width===col&&!wave.hits.has(cell));
+          const refill=Array.from({length:seven.height-kept.length},(_,k)=>game.refillAt(col,wave.before.used[col]+k)).reverse();
+          return [...refill,...kept];
+        }).reduce((board,column,col)=>{column.forEach((shape,row)=>board[row*seven.width+col]=shape);return board;},[]));
+    }
+    assert.equal(matched(seven,result.state.board).size,0);
+  }
+  assert(checked>0&&multiple>0);
+});
+
+test('impact-only clears count for layers, bubbles, collection and protection',()=>{
+  // The first match touches 9,10,11; the single crushed circle at 14
+  // also pops the bubble at 18 below it and counts toward collection.
+  const goals={...seven,targets:[{cell:14,hits:1},{cell:18,hits:1,mode:'nearby'}],collections:[{shape:'circle',count:4,mode:'exact'}]};
+  const game=createGame(goals), result=game.step(game.start(),6,10);
+  assert.deepEqual(result.waves.map(w=>w.after.collectionRemaining),[[1],[0]]);
+  assert.deepEqual(result.waves[1].targetHits,new Set([14,18]));
+  assert(solved(result.state));
+  const protectedLevel={...seven,protectedCells:[14]};
+  const p=createGame(protectedLevel), loss=p.step(p.start(),6,10);
+  assert(!loss.waves[0].hits.has(14));
+  assert.deepEqual(loss.state.breachedCells,[14]);
+  assert(failed(loss.state));
 });

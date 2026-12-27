@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -37,6 +37,9 @@
   .shape[data-kind="square"]{border-radius:10%;background:#ee8053}
   .shape[data-kind="triangle"]{background:#53b875;clip-path:polygon(50% 0,100% 96%,0 96%)}
   .shape[data-kind="star"]{background:#c089e6;clip-path:polygon(50% 0,63% 35%,100% 38%,72% 62%,81% 100%,50% 77%,19% 100%,28% 62%,0 38%,37% 35%)}
+  .shape[data-kind="trapezoid"]{background:var(--heavy);clip-path:polygon(25% 13%,75% 13%,100% 90%,0 90%)}
+  .cell.impact-source .shape{transform:translateY(10%);filter:brightness(1.45)}
+  .cell.impact-hit{outline:2px solid var(--error);outline-offset:-2px}
   .shape[data-kind="heart"]{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23d95b97' d='M50 91 12 54C-10 32 3 7 27 7 37 7 45 12 50 21 55 12 63 7 73 7 97 7 110 32 88 54Z'/%3E%3C/svg%3E")}
   #collection-goals:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
@@ -94,6 +97,16 @@
     .medal{font-size:12px}
     .queue .shape{width:12px}
   }
+
+  main[data-tall="true"]{max-width:300px}
+  /* Tall puzzles need the full board and queue to stay together. On wide
+     screens place the rule and control column alongside the play area. */
+  @media(min-width:740px){
+    main[data-tall="true"]{max-width:710px;display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;grid-template-areas:"head play" "after play";column-gap:24px;align-items:start}
+    main[data-tall="true"] header{grid-area:head}
+    main[data-tall="true"] .play-area{grid-area:play}
+    main[data-tall="true"] .after-board{grid-area:after}
+  }
 </style>
 </head>
 <body>
@@ -105,10 +118,13 @@
     <aside id="special-rules" aria-label="Special rules" hidden></aside>
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span><span id="protected-left" hidden></span><span id="collection-goals" hidden></span></div>
+  <div class="play-area">
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="collection-goals" hidden></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
+  </div>
+  <div class="after-board">
   <p id="status" role="status"></p>
   <div class="actions"><button id="reset" type="button">Reset</button></div>
   <div class="medals" id="medals" aria-label="Medal move limits"></div>
@@ -118,11 +134,12 @@
     <p class="sub">From reset. R = row, C = column (1-based).</p>
     <ol id="solution-moves"></ol>
   </details>
+  </div>
 </main>
 <script>(() => {
   // src/engine.js
   var CLASSIC_SHAPES = Object.freeze(["circle", "square", "triangle", "star"]);
-  var SHAPES = Object.freeze([...CLASSIC_SHAPES, "heart"]);
+  var SHAPES = Object.freeze([...CLASSIC_SHAPES, "heart", "trapezoid"]);
   var ORTHOGONAL = [[1, 0], [0, 1]];
   var HEART_DIRECTIONS = [...ORTHOGONAL, [-1, 1], [1, 1]];
   var directionsFor = (shape) => shape === "heart" ? HEART_DIRECTIONS : ORTHOGONAL;
@@ -181,7 +198,6 @@
   }
   var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0);
   var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || (state2.breachedCells?.length ?? 0) > 0;
-  var hitsLeft = (state2) => state2.remaining.reduce((sum, hits) => sum + hits, 0);
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
     for (const medal of ["gold", "silver", "bronze"]) {
@@ -203,6 +219,7 @@
     validateLevel(level2);
     const { width, height, seed, shapes, targets, collections = [], protectedCells = [] } = level2;
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
+    const hasHeavy = shapes.includes("trapezoid");
     const r = rng(seed), board = [];
     for (let i = 0; i < width * height; i++) {
       const x = i % width, y = Math.floor(i / width);
@@ -237,6 +254,8 @@
       if (!hits.size) return null;
       const moves = state2.moves + 1, waves = [];
       let waveCount = 0;
+      let impactSources;
+      let impactWave = false;
       while (hits.size) {
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
         const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells) : null;
@@ -256,16 +275,38 @@
             collectionRemaining[index]--;
           }
         }
+        const fallingHeavy = hasHeavy && !impactWave ? /* @__PURE__ */ new Set() : null;
         for (let col = 0; col < width; col++) {
           let write = height - 1;
           for (let row = height - 1; row >= 0; row--) {
             const cell = row * width + col;
-            if (!hits.has(cell)) b[write-- * width + col] = b[cell];
+            if (!hits.has(cell)) {
+              const landing = write * width + col;
+              if (fallingHeavy && b[cell] === "trapezoid" && write > row && write < height - 1) {
+                fallingHeavy.add(landing);
+              }
+              b[landing] = b[cell];
+              write--;
+            }
           }
           while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
         }
-        if (recordWaves) waves.push({ before, hits, targetHits, after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells) });
-        hits = matched(level2, b);
+        if (recordWaves) waves.push({
+          before,
+          hits,
+          targetHits,
+          after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells),
+          ...impactWave ? { kind: "impact", impactSources } : {}
+        });
+        if (fallingHeavy?.size) {
+          impactSources = fallingHeavy;
+          hits = new Set([...fallingHeavy].map((cell) => cell + width));
+          impactWave = true;
+        } else {
+          impactSources = void 0;
+          impactWave = false;
+          hits = matched(level2, b);
+        }
       }
       return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells), waves, waveCount };
     }
@@ -370,6 +411,18 @@
       protectedCells: [12],
       medals: { gold: 4, silver: 7, bronze: 10 },
       solution: [[5, 10], [11, 12], [1, 2], [13, 14]]
+    },
+    {
+      id: "test-7",
+      revision: 1,
+      title: "test level 7",
+      width: 4,
+      height: 7,
+      seed: 4,
+      shapes: ["circle", "square", "triangle", "trapezoid"],
+      targets: [24, 25, 26, 27].map((cell) => ({ cell, hits: 2 })),
+      medals: { gold: 4, silver: 6, bronze: 10 },
+      solution: [[14, 18], [4, 5], [21, 25], [21, 25]]
     }
   ];
 
@@ -480,6 +533,7 @@
     $("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
   }
   function makeBoard() {
+    document.querySelector("main").dataset.tall = String(level.height > level.width + 1);
     $("board").style.setProperty("--columns", level.width);
     $("queues").style.setProperty("--columns", level.width);
     $("board").setAttribute("aria-label", level.width + " by " + level.height + " puzzle board");
@@ -504,7 +558,7 @@
     });
     $("queues").replaceChildren(...columns);
   }
-  function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set()) {
+  function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set(), impactSources = /* @__PURE__ */ new Set()) {
     const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
     const layered = level.targets.some((target) => target.hits > 1);
     cells.forEach(({ button, shape, count }, i) => {
@@ -522,7 +576,9 @@
       button.classList.toggle("nearby", nearby);
       button.classList.toggle("target-hit", targetHits.has(i));
       button.classList.toggle("flash", hits.has(i));
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? "nearby target" : "target") + " " + (remaining === 1 ? "hit" : "hits") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : ""));
+      button.classList.toggle("impact-source", impactSources.has(i));
+      button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -536,14 +592,17 @@
       tile.setAttribute("aria-label", label);
     }));
     $("moves").textContent = "Moves: " + view.moves + "/" + level.medals.bronze;
-    $("cleared").hidden = !level.targets.length;
-    $("cleared").textContent = "Targets: " + level.targets.filter((t) => !view.remaining[t.cell]).length + "/" + level.targets.length;
+    for (const [id, label, nearby] of [["cleared", "Layers", false], ["bubbles", "Bubbles", true]]) {
+      const targets = level.targets.filter((t) => t.mode === "nearby" === nearby);
+      const total = targets.reduce((sum, t) => sum + t.hits, 0);
+      const left = targets.reduce((sum, t) => sum + view.remaining[t.cell], 0);
+      $(id).hidden = !total;
+      $(id).textContent = label + ": " + (total - left) + "/" + total;
+    }
     $("protected-left").hidden = !protectedSet.size;
     const intact = protectedSet.size - (view.breachedCells?.length ?? 0);
     $("protected-left").textContent = "Intact: " + intact + "/" + protectedSet.size;
     $("protected-left").classList.toggle("breached", intact < protectedSet.size);
-    $("hits-left").hidden = !layered;
-    $("hits-left").textContent = "Hits left: " + hitsLeft(view);
     collectionNodes.forEach(({ item, label }, i) => {
       const goal = level.collections[i], remaining = view.collectionRemaining[i];
       label.textContent = capitalize(goal.shape) + "s: " + (goal.count - remaining) + "/" + goal.count;
@@ -573,9 +632,9 @@
       row.dataset.rule = kind;
       const icon = element("span", "rule-icon");
       icon.setAttribute("aria-hidden", "true");
-      if (kind === "heart") {
+      if (kind === "heart" || kind === "trapezoid") {
         icon.classList.add("shape");
-        icon.dataset.kind = "heart";
+        icon.dataset.kind = kind;
       } else {
         icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : "2";
       }
@@ -585,13 +644,15 @@
       rules.push(row);
     }
     if (config.targets.some((target) => target.hits > 1))
-      addRule("layers", "Layered targets", "Number = hits left. A target loses at most one hit per wave.");
+      addRule("layers", "Stacked layers", "Number = layers left. A clear removes at most one layer per wave.");
     if (config.targets.some((target) => target.mode === "nearby"))
-      addRule("nearby", "Dashed + targets", "Match this cell or a neighbor up/down/left/right.");
+      addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble.");
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
       addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.");
     if (config.protectedCells?.length)
-      addRule("protection", "Protected tiles", "Never match on a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.");
+      addRule("protection", "Protected tiles", "Never clear a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.");
+    if (config.shapes.includes("trapezoid"))
+      addRule("trapezoid", "Heavy trapezoid", "After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.");
     if (config.shapes.includes("heart"))
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
     const panel = $("special-rules");
@@ -606,14 +667,16 @@
     $("level-title").textContent = level.title;
     document.title = "Cascade \u2014 " + level.title;
     const instructions = [];
-    if (level.targets.length) instructions.push("Clear all marked targets. Marks stay in place.");
+    const layers = level.targets.some((t) => t.mode !== "nearby");
+    const bubbles = level.targets.some((t) => t.mode === "nearby");
+    if (layers || bubbles) instructions.push((layers && bubbles ? "Clear all layers and pop all bubbles." : layers ? "Clear all marked layers." : "Pop all marked bubbles.") + " Marks stay in place.");
     if (protectedSet.size) instructions.push("Keep every protected tile intact.");
     const goals = level.collections ?? [];
     if (goals.length) {
       const allExact = goals.every((goal) => goal.mode === "exact");
       const someExact = goals.some((goal) => goal.mode === "exact");
       const amounts = goals.map(({ shape, count, mode }) => (someExact && !allExact ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
-      instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by matching them anywhere on the board.");
+      instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by clearing them anywhere on the board.");
     }
     $("instructions").textContent = instructions.join(" ");
     renderSpecialRules(level);
@@ -658,8 +721,8 @@
     const token = ++turn;
     busy = true;
     for (const [k, wave] of result.waves.entries()) {
-      say("Cascade " + (k + 1) + " of " + result.waves.length);
-      draw(wave.before, wave.hits, wave.targetHits);
+      say("Cascade " + (k + 1) + " of " + result.waves.length + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
+      draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
       await pause();
       if (token !== turn) return;
       draw(wave.after);
@@ -676,7 +739,7 @@
     } else if (failed(state)) {
       const over = (level.collections ?? []).filter((_, i2) => state.collectionRemaining[i2] < 0).map((goal) => goal.shape + "s");
       const reasons = [];
-      if (state.breachedCells?.length) reasons.push("A protected tile was matched");
+      if (state.breachedCells?.length) reasons.push("A protected tile was cleared");
       if (over.length) reasons.push("Too many " + over.join(" and "));
       say(reasons.join(". ") + ". Reset to try again.");
     } else if (state.moves === level.medals.bronze) {
