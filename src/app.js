@@ -146,28 +146,50 @@ function reset() {
   draw();
   say(dead ? 'No legal moves. Reset or choose another level.' : 'Select a shape to begin.');
 }
+// Only explain mechanics that actually appear in the selected level. Keep
+// the objective separate from the rules so neither is buried in small print.
+function renderSpecialRules(config) {
+  const rules = [];
+  function addRule(kind,label,description) {
+    const row = element('div','rule-row');
+    row.dataset.rule = kind;
+    const icon = element('span','rule-icon');
+    icon.setAttribute('aria-hidden','true');
+    if (kind === 'heart') {
+      icon.classList.add('shape');
+      icon.dataset.kind = 'heart';
+    } else {
+      icon.textContent = kind === 'nearby' ? '+' : '2';
+    }
+    const copy = element('div');
+    copy.append(element('strong',null,label + ': '),document.createTextNode(description));
+    row.append(icon,copy);
+    rules.push(row);
+  }
+  if (config.targets.some(target => target.hits > 1))
+    addRule('layers','Layered targets','Number = hits left. A target loses at most one hit per wave.');
+  if (config.targets.some(target => target.mode === 'nearby'))
+    addRule('nearby','Dashed + targets','Match this cell or a neighbor up/down/left/right.');
+  if (config.shapes.includes('heart'))
+    addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
+  const panel = $('special-rules');
+  panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
+  panel.hidden = rules.length === 0;
+}
+
 function selectLevel(id) {
   level = LEVELS.find(config => config.id === id) ?? LEVELS[0];
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   $('level-title').textContent = level.title;
   document.title = 'Cascade — ' + level.title;
-  const hasNearby = level.targets.some(t => t.mode === 'nearby');
-  const hasLayers = level.targets.some(t => t.hits > 1);
   const instructions = [];
-  if (level.targets.length) instructions.push(hasNearby
-    ? 'Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells.' +
-      (hasLayers ? ' Numbers show hits left.' : '')
-    : hasLayers
-      ? 'Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer.'
-      : 'Clear every marked cell at least once. Marks stay on their cells when shapes fall.');
+  if (level.targets.length) instructions.push('Clear all marked targets. Marks stay in place.');
   const goals = level.collections ?? [];
   if (goals.length) instructions.push('Collect ' + goals.map(({shape,count}) => count + ' ' + shape + (count === 1 ? '' : 's')).join(' and ') +
     ' by matching them anywhere on the board.');
   $('instructions').textContent = instructions.join(' ');
-  $('swap-rule').textContent = level.shapes.includes('heart')
-    ? 'Swap neighbors to match 3+ in a row or column. Hearts also match rising diagonals (/). Invalid swaps don’t count.'
-    : "Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.";
+  renderSpecialRules(level);
 
   $('solution').open = false;
   $('solution-moves').replaceChildren(...level.solution.map(([i,j]) => element('li',null,labelCell(i)+' ↔ '+labelCell(j))));

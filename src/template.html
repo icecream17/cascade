@@ -13,7 +13,8 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p id="swap-rule" class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
+    <aside id="special-rules" aria-label="Special rules" hidden></aside>
+    <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span><span id="collection-goals" hidden></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>

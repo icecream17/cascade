@@ -34,3 +34,15 @@ test('malformed or unavailable storage never prevents play', () => {
     assert.equal(progress.best(one),3);
   }
 });
+
+test('revising the heart puzzle resets only its previous revision medal', () => {
+  const values = new Map([['cascade:best:v1',JSON.stringify({
+    'test-1@1':3,'test-2@1':6,'test-3@1':7,'test-4@1':4,
+  })]]);
+  const storage = {getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const progress = createProgress(storage,LEVELS);
+  const [one,two,three,four] = LEVELS;
+  assert.deepEqual([one,two,three,four].map(progress.best),[3,6,7,null]);
+  assert(progress.record(four,3));
+  assert.deepEqual(LEVELS.map(createProgress(storage,LEVELS).best),[3,6,7,3]);
+});

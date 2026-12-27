@@ -102,9 +102,9 @@ test('all puzzles have valid routes at every medal tier', () => {
     [three,[[3,8],[2,3],[15,20],[16,21],[15,16],[1,2],[21,22]],'silver'],
     [three,[[2,7],[15,20],[16,21],[12,13],[8,13],[16,17],[17,22],[18,23]],'bronze'],
     [three,[[3,8],[11,16],[0,1],[21,22],[9,14],[17,22],[1,6],[4,9],[12,17],[8,9],[15,16],[13,14]],'bronze'],
-    [four,[[11,16],[8,9],[18,19],[13,14],[2,3]],'silver'],
-    [four,[[17,18],[8,9],[1,6],[11,12],[10,11],[16,21],[18,23]],'bronze'],
-    [four,[[16,17],[12,17],[3,8],[15,16],[8,9],[8,13],[13,14],[7,12],[8,13],[16,17]],'bronze'],
+    [four,[[16,17],[1,2],[12,17],[9,14],[13,14]],'silver'],
+    [four,[[16,17],[16,17],[6,7],[11,16],[18,19],[12,17]],'bronze'],
+    [four,[[18,23],[8,13],[9,14],[1,6],[15,20],[1,2],[22,23],[12,17],[20,21],[0,5]],'bronze'],
   ];
   for (const [level,route,medal] of routes) {
     const state = play(level,route);
@@ -176,37 +176,41 @@ test('nearby targets use orthogonal neighbors, not diagonals or row wrapping', (
   assert.equal(wave.after.remaining[6],1,'multiple adjacent hits in one wave count once');
 });
 
-test('heart matches rise from lower left to upper right only', () => {
+test('hearts match on both diagonal orientations, ordinary pieces do not', () => {
   const board = Array.from({length:25},(_,i) => String(i));
   const withPieces = (cells,shape) => board.map((x,i) => cells.includes(i) ? shape : x);
   assert.deepEqual(matched(four,withPieces([2,6,10],'heart')),new Set([2,6,10]));
-  assert.equal(matched(four,withPieces([0,6,12],'heart')).size,0);
+  assert.deepEqual(matched(four,withPieces([0,6,12],'heart')),new Set([0,6,12]));
+  assert.equal(matched(four,withPieces([0,6,12],'circle')).size,0);
   assert.equal(matched(four,withPieces([2,6,10],'triangle')).size,0);
   assert.equal(matched(four,withPieces([0,4,8],'heart')).size,0,'no edge wrap');
   assert.deepEqual(matched(four,withPieces([2,6,10,7,12],'heart')),new Set([2,7,12,6,10]));
+  assert.deepEqual(matched(four,withPieces([6,8,12,16,18],'heart')),new Set([6,8,12,16,18]));
+  assert.equal(matched(four,withPieces([4,10,16],'heart')).size,0,'falling diagonal cannot wrap');
   // Adding a piece to the catalog must not silently expand old palettes.
   for (const level of [one,two,three]) assert.deepEqual(level.shapes,CLASSIC_SHAPES);
 });
 
 test('collection goals count distinct matched hearts and start unsolved without targets', () => {
-  const game = createGame({...four,seed:1});
+  const game = createGame({...four,seed:19});
   const initial = game.start();
   assert(!solved(initial));
   assert(initial.remaining.every(count => count === 0));
-  const wave = game.step(initial,3,8).waves[2];
-  assert.deepEqual([...wave.hits].filter(i=>wave.before.board[i]==='heart'),[7,12,17,22,18,19]);
-  // Seven or more overlapping run incidences, but six distinct hearts.
-  assert.equal(wave.before.collectionRemaining[0],15);
-  assert.equal(wave.after.collectionRemaining[0],9);
+  const wave = game.step(initial,16,21).waves[1];
+  assert.deepEqual(new Set([...wave.hits].filter(i=>wave.before.board[i]==='heart')),new Set([6,12,18,16,20]));
+  // Two crossing diagonals share their center; five distinct hearts, not six.
+  assert.equal(wave.before.collectionRemaining[0],18);
+  assert.equal(wave.after.collectionRemaining[0],13);
   assert.throws(()=>validateLevel({...four,collections:[]}));
   assert.throws(()=>validateLevel({...four,collections:[{shape:'star',count:3}]}));
   assert.throws(()=>validateLevel({...four,collections:[{shape:'heart',count:0}]}));
   assert.throws(()=>validateLevel({...four,collections:[{shape:'heart',count:3},{shape:'heart',count:4}]}));
 });
 
-test('level 4 minimum is four moves; the rising diagonal is meaningful', () => {
-  const result = search(four,4);
-  assert.deepEqual(result.counts.map(({winning}) => winning),[0,0,0,18]);
+test('revised level 4 has a three-move minimum and uses both diagonals', () => {
+  assert.equal(four.revision,2);
+  const result = search(four,3);
+  assert.deepEqual(result.counts.map(({nonwinning,winning}) => [nonwinning,winning]),[[7,0],[41,0],[316,10]]);
   assert(result.wins.some(path => JSON.stringify(path) === JSON.stringify(four.solution)));
   // Counterfactual identical opening/queue with ordinary stars instead of hearts.
   const plain = {...four,shapes:[...CLASSIC_SHAPES],collections:[{shape:'star',count:18}]};
@@ -217,14 +221,22 @@ test('level 4 minimum is four moves; the rising diagonal is meaningful', () => {
     assert.equal(rename([game.refillAt(col,index)])[0],ordinary.refillAt(col,index));
   }
   assert.deepEqual(search(plain,5).counts.map(({winning}) => winning),[0,0,0,0,74]);
-  let state = game.start(), diagonalOnlySwaps = 0;
+  let state = game.start();
+  const diagonalDirections = new Set();
   for (const move of four.solution) {
     const result = game.step(state,...move);
-    if (!matched(plain,rename(result.waves[0].before.board)).size) diagonalOnlySwaps++;
+    const wave = result.waves[0];
+    if (!matched(plain,rename(wave.before.board)).size) {
+      const cells = [...wave.hits].sort((a,b)=>a-b);
+      assert.equal(cells.length,3);
+      const delta = cells[1]-cells[0];
+      assert.equal(cells[2]-cells[1],delta);
+      diagonalDirections.add(delta);
+    }
     state = result.state;
   }
   assert(solved(state));
-  assert.equal(diagonalOnlySwaps,2);
+  assert.deepEqual(diagonalDirections,new Set([four.width+1,four.width-1]));
   // No spontaneous matches when a new shape has an extra orientation.
   for (let seed=0;seed<64;seed++) {
     const level = {...four,seed};

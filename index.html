@@ -43,6 +43,12 @@
   .queue-caption{margin:4px 0}
   .queues + .board{border-radius:0 0 8px 8px}
   .sub{font-size:13px;opacity:.85}
+  #special-rules:not([hidden]){display:grid;gap:5px;background:var(--surface);border:1px solid var(--edge);border-left:3px solid var(--selection);border-radius:6px;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.3}
+  .rule-heading{font-size:13px;margin:0;color:var(--selection)}
+  .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
+  .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
+  .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
+  .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
   button,select,summary{font:inherit}
   #reset{padding:5px 12px;cursor:pointer}
@@ -84,7 +90,8 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p id="swap-rule" class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
+    <aside id="special-rules" aria-label="Special rules" hidden></aside>
+    <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span><span id="collection-goals" hidden></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
@@ -105,7 +112,7 @@
   var CLASSIC_SHAPES = Object.freeze(["circle", "square", "triangle", "star"]);
   var SHAPES = Object.freeze([...CLASSIC_SHAPES, "heart"]);
   var ORTHOGONAL = [[1, 0], [0, 1]];
-  var HEART_DIRECTIONS = [...ORTHOGONAL, [-1, 1]];
+  var HEART_DIRECTIONS = [...ORTHOGONAL, [-1, 1], [1, 1]];
   var directionsFor = (shape) => shape === "heart" ? HEART_DIRECTIONS : ORTHOGONAL;
   var inBounds = (x, y, width, height) => x >= 0 && x < width && y >= 0 && y < height;
   function rng(seed) {
@@ -295,7 +302,7 @@
     },
     {
       id: "test-4",
-      revision: 1,
+      revision: 2,
       title: "test level 4",
       width: 5,
       height: 5,
@@ -303,8 +310,8 @@
       shapes: ["circle", "square", "triangle", "heart"],
       targets: [],
       collections: [{ shape: "heart", count: 18 }],
-      medals: { gold: 4, silver: 6, bronze: 10 },
-      solution: [[11, 16], [15, 20], [18, 23], [5, 6]]
+      medals: { gold: 3, silver: 5, bronze: 10 },
+      solution: [[10, 15], [6, 7], [6, 11]]
     }
   ];
 
@@ -486,20 +493,46 @@
     draw();
     say(dead ? "No legal moves. Reset or choose another level." : "Select a shape to begin.");
   }
+  function renderSpecialRules(config) {
+    const rules = [];
+    function addRule(kind, label, description) {
+      const row = element("div", "rule-row");
+      row.dataset.rule = kind;
+      const icon = element("span", "rule-icon");
+      icon.setAttribute("aria-hidden", "true");
+      if (kind === "heart") {
+        icon.classList.add("shape");
+        icon.dataset.kind = "heart";
+      } else {
+        icon.textContent = kind === "nearby" ? "+" : "2";
+      }
+      const copy = element("div");
+      copy.append(element("strong", null, label + ": "), document.createTextNode(description));
+      row.append(icon, copy);
+      rules.push(row);
+    }
+    if (config.targets.some((target) => target.hits > 1))
+      addRule("layers", "Layered targets", "Number = hits left. A target loses at most one hit per wave.");
+    if (config.targets.some((target) => target.mode === "nearby"))
+      addRule("nearby", "Dashed + targets", "Match this cell or a neighbor up/down/left/right.");
+    if (config.shapes.includes("heart"))
+      addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
+    const panel = $("special-rules");
+    panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
+    panel.hidden = rules.length === 0;
+  }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];
     game = createGame(level);
     targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     $("level-title").textContent = level.title;
     document.title = "Cascade \u2014 " + level.title;
-    const hasNearby = level.targets.some((t) => t.mode === "nearby");
-    const hasLayers = level.targets.some((t) => t.hits > 1);
     const instructions = [];
-    if (level.targets.length) instructions.push(hasNearby ? "Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells." + (hasLayers ? " Numbers show hits left." : "") : hasLayers ? "Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer." : "Clear every marked cell at least once. Marks stay on their cells when shapes fall.");
+    if (level.targets.length) instructions.push("Clear all marked targets. Marks stay in place.");
     const goals = level.collections ?? [];
     if (goals.length) instructions.push("Collect " + goals.map(({ shape, count }) => count + " " + shape + (count === 1 ? "" : "s")).join(" and ") + " by matching them anywhere on the board.");
     $("instructions").textContent = instructions.join(" ");
-    $("swap-rule").textContent = level.shapes.includes("heart") ? "Swap neighbors to match 3+ in a row or column. Hearts also match rising diagonals (/). Invalid swaps don\u2019t count." : "Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.";
+    renderSpecialRules(level);
     $("solution").open = false;
     $("solution-moves").replaceChildren(...level.solution.map(([i, j]) => element("li", null, labelCell(i) + " \u2194 " + labelCell(j))));
     renderPicker();

@@ -29,10 +29,10 @@ export const LEVELS = [
     solution: [[2,3],[15,20],[10,11],[16,17],[17,22]],
   },
   {
-    id: 'test-4', revision: 1, title: 'test level 4',
+    id: 'test-4', revision: 2, title: 'test level 4',
     width: 5, height: 5, seed: 46, shapes: ['circle','square','triangle','heart'],
     targets: [], collections: [{shape:'heart',count:18}],
-    medals: {gold:4,silver:6,bronze:10},
-    solution: [[11,16],[15,20],[18,23],[5,6]],
+    medals: {gold:3,silver:5,bronze:10},
+    solution: [[10,15],[6,7],[6,11]],
   },
 ];

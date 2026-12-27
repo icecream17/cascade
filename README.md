@@ -7,7 +7,7 @@ Hopefully good match-three levels, with deterministic puzzles built from seeded,
 - **test level 1:** clear the five marked positions. Gold / silver / bronze: 3 / 5 / 10 moves.
 - **test level 2:** clear the four marked positions; the center needs two hits. Gold / silver / bronze: 4 / 6 / 10 moves.
 - **test level 3:** combine layered targets with nearby targets. Dashed + marks accept a match on the cell or its orthogonal neighbors. Gold / silver / bronze: 5 / 7 / 12 moves.
-- **test level 4:** collect 18 hearts. Hearts match along rising diagonals (/) as well as rows and columns. Gold / silver / bronze: 4 / 6 / 10 moves.
+- **test level 4:** collect 18 hearts. Hearts match along both diagonals as well as rows and columns. Gold / silver / bronze: 3 / 5 / 10 moves. (Revision 2; previous level 4 medals are separate.)
 
 Select adjacent shapes; only swaps creating a match of three or more count. Ordinary shapes match in rows and columns; a level may include special shapes such as the heart. Marks belong to positions, not moving shapes. A target takes at most one hit per cascade wave, even at an intersection or when multiple neighbors match. The next nine refills are visible above each column, with the next shape closest to the board, and reset restores the exact same board and streams. Best clears are saved locally on this browser when storage is available. Solutions are optional, concise swap lists.
 

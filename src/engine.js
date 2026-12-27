@@ -3,7 +3,7 @@
 export const CLASSIC_SHAPES = Object.freeze(['circle','square','triangle','star']);
 export const SHAPES = Object.freeze([...CLASSIC_SHAPES,'heart']);
 const ORTHOGONAL = [[1,0],[0,1]];
-const HEART_DIRECTIONS = [...ORTHOGONAL,[-1,1]]; // rising diagonal: /
+const HEART_DIRECTIONS = [...ORTHOGONAL,[-1,1],[1,1]]; // both diagonals
 const directionsFor = shape => shape === 'heart' ? HEART_DIRECTIONS : ORTHOGONAL;
 const inBounds = (x,y,width,height) => x >= 0 && x < width && y >= 0 && y < height;
 

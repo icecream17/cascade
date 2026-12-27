@@ -36,6 +36,12 @@
   .queue-caption{margin:4px 0}
   .queues + .board{border-radius:0 0 8px 8px}
   .sub{font-size:13px;opacity:.85}
+  #special-rules:not([hidden]){display:grid;gap:5px;background:var(--surface);border:1px solid var(--edge);border-left:3px solid var(--selection);border-radius:6px;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.3}
+  .rule-heading{font-size:13px;margin:0;color:var(--selection)}
+  .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
+  .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
+  .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
+  .rule-row[data-rule="nearby"] .rule-icon{border:2px dashed var(--near);border-radius:3px;color:var(--near)}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
   button,select,summary{font:inherit}
   #reset{padding:5px 12px;cursor:pointer}
