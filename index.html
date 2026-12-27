@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--selection:#335ada}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--selection:#a6b9ff}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -17,6 +17,11 @@
   .cell{aspect-ratio:1;display:grid;place-items:center;background:var(--tile);border:1px solid var(--edge);border-radius:5px;position:relative;padding:0;cursor:pointer;min-width:0}
   .cell.target{box-shadow:inset 0 0 0 2px var(--mark)}
   .target-count{position:absolute;top:3px;right:3px;min-width:7px;min-height:7px;border-radius:2px;background:var(--mark);color:var(--surface);font-size:11px;font-weight:800;line-height:15px;padding:0 3px;pointer-events:none}
+  .cell.nearby{box-shadow:none}
+  .cell.nearby::after{content:"";position:absolute;inset:2px;border:2px dashed var(--near);border-radius:4px;pointer-events:none}
+  .cell.nearby .target-count{background:var(--near);z-index:1}
+  .cell.nearby.layered{box-shadow:inset 0 0 0 6px var(--tile),inset 0 0 0 7px var(--near)}
+  .cell.target-hit .target-count{transform:scale(1.25)}
   .target-count[hidden]{display:none}
   .cell.layered{box-shadow:inset 0 0 0 2px var(--mark),inset 0 0 0 5px var(--tile),inset 0 0 0 6px var(--mark)}
   .cell[aria-pressed=true]{outline:3px solid var(--selection);outline-offset:-3px}
@@ -27,15 +32,16 @@
   .shape[data-kind="square"]{border-radius:10%;background:#ee8053}
   .shape[data-kind="triangle"]{background:#53b875;clip-path:polygon(50% 0,100% 96%,0 96%)}
   .shape[data-kind="star"]{background:#c089e6;clip-path:polygon(50% 0,63% 35%,100% 38%,72% 62%,81% 100%,50% 77%,19% 100%,28% 62%,0 38%,37% 35%)}
-  .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border-radius:5px}
+  .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{display:grid;justify-items:center;gap:2px;padding:3px}
   .queue .shape{width:15px}
-  .queue .shape:first-child{width:17px}
+  .queue .shape:last-child{width:19px}
+  .queue-caption{margin:4px 0}
+  .queues + .board{border-radius:0 0 8px 8px}
   .sub{font-size:13px;opacity:.85}
   .actions{display:flex;align-items:center;gap:12px;margin-top:10px}
   button,select,summary{font:inherit}
   #reset{padding:5px 12px;cursor:pointer}
-  #status{min-height:3em}
   details{margin:12px 0}
   summary{cursor:pointer}
   ol{padding-left:24px}
@@ -53,8 +59,19 @@
   .cell[aria-disabled=true]{cursor:default}
   .queue .shape[hidden]{display:none}
   .shape{pointer-events:none}
-  #status{min-height:2.8em}
-  @media(max-width:350px){body{padding:12px 8px}.stats{font-size:13px}.medal{font-size:12px}}
+  #status{min-height:2.8em;margin-bottom:0}
+  @media(max-width:450px){
+    body{padding:12px 10px}
+    .queue{gap:1px;padding:2px 3px}
+    .queue .shape{width:13px}
+    .queue .shape:last-child{width:17px}
+  }
+  @media(max-width:350px){
+    body{padding:10px 8px}
+    .stats{font-size:13px}
+    .medal{font-size:12px}
+    .queue .shape{width:12px}
+  }
 </style>
 </head>
 <body>
@@ -63,16 +80,16 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p class="sub">Swap neighboring shapes to make a horizontal or vertical match of 3+. Invalid swaps don't count.</p>
-    <div class="medals" id="medals" aria-label="Medal move limits"></div>
-    <div id="best" role="status"></div>
+    <p class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span></div>
+  <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
+  <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
-  <p class="sub">Upcoming shapes by column, next at the top (9 shown).</p>
-  <div class="queues" id="queues" aria-label="Upcoming shapes"></div>
   <p id="status" role="status"></p>
   <div class="actions"><button id="reset" type="button">Reset</button></div>
+  <div class="medals" id="medals" aria-label="Medal move limits"></div>
+  <div id="best" role="status"></div>
   <details id="solution">
     <summary>Show solution</summary>
     <p class="sub">From reset. R = row, C = column (1-based).</p>
@@ -95,7 +112,7 @@
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape))) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
     }
-    if (!Array.isArray(targets) || !targets.length || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1)) {
+    if (!Array.isArray(targets) || !targets.length || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
       throw new Error("Invalid level targets: " + id);
     }
     if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair))) {
@@ -105,6 +122,12 @@
   function adjacent({ width, height }, i, j) {
     const size = width * height;
     return Number.isInteger(i) && Number.isInteger(j) && i >= 0 && i < size && j >= 0 && j < size && Math.abs(Math.floor(i / width) - Math.floor(j / width)) + Math.abs(i % width - j % width) === 1;
+  }
+  function targetHit(level2, { cell, mode = "exact" }, hits) {
+    if (hits.has(cell)) return true;
+    if (mode !== "nearby") return false;
+    const { width } = level2;
+    return [cell - width, cell - 1, cell + 1, cell + width].some((i) => adjacent(level2, cell, i) && hits.has(i));
   }
   function matched({ width, height }, board) {
     const hits = /* @__PURE__ */ new Set();
@@ -169,7 +192,13 @@
       while (hits.size) {
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
         const before = recordWaves ? snapshot(b, used, remaining, moves) : null;
-        for (const cell of hits) if (remaining[cell] > 0) remaining[cell]--;
+        const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
+        for (const target of targets) {
+          if (remaining[target.cell] > 0 && targetHit(level2, target, hits)) {
+            remaining[target.cell]--;
+            if (recordWaves) targetHits.add(target.cell);
+          }
+        }
         for (let col = 0; col < width; col++) {
           let write = height - 1;
           for (let row = height - 1; row >= 0; row--) {
@@ -178,7 +207,7 @@
           }
           while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
         }
-        if (recordWaves) waves.push({ before, hits, after: snapshot(b, used, remaining, moves) });
+        if (recordWaves) waves.push({ before, hits, targetHits, after: snapshot(b, used, remaining, moves) });
         hits = matched(level2, b);
       }
       return { state: snapshot(b, used, remaining, moves), waves, waveCount };
@@ -224,6 +253,24 @@
       targets: [{ cell: 6, hits: 1 }, { cell: 12, hits: 2 }, { cell: 18, hits: 1 }, { cell: 24, hits: 1 }],
       medals: { gold: 4, silver: 6, bronze: 10 },
       solution: [[11, 12], [16, 17], [13, 18], [17, 22]]
+    },
+    {
+      id: "test-3",
+      revision: 1,
+      title: "test level 3",
+      width: 5,
+      height: 5,
+      seed: 67,
+      shapes: [...SHAPES],
+      targets: [
+        { cell: 0, hits: 1 },
+        { cell: 4, hits: 1, mode: "nearby" },
+        { cell: 12, hits: 2 },
+        { cell: 20, hits: 1, mode: "nearby" },
+        { cell: 24, hits: 1 }
+      ],
+      medals: { gold: 5, silver: 7, bronze: 12 },
+      solution: [[2, 3], [15, 20], [10, 11], [16, 17], [17, 22]]
     }
   ];
 
@@ -277,6 +324,7 @@
   var state;
   var cells;
   var upcoming;
+  var targetByCell;
   var selected = -1;
   var busy = false;
   var dead = false;
@@ -331,7 +379,7 @@
     const columns = [];
     upcoming = Array.from({ length: level.width }, (_, col) => {
       const column = element("div", "queue");
-      column.setAttribute("aria-label", "Column " + (col + 1));
+      column.setAttribute("aria-label", "Column " + (col + 1) + " refill queue, furthest first");
       columns.push(column);
       const tiles = Array.from({ length: PREVIEW }, () => element("span", "shape"));
       column.append(...tiles);
@@ -339,26 +387,32 @@
     });
     $("queues").replaceChildren(...columns);
   }
-  function draw(view = state, hits = /* @__PURE__ */ new Set()) {
+  function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set()) {
     const ended = solved(state) || state.moves >= level.medals.bronze || dead;
     const layered = level.targets.some((target) => target.hits > 1);
     cells.forEach(({ button, shape, count }, i) => {
       const remaining = view.remaining[i];
+      const nearby = remaining > 0 && targetByCell.get(i)?.mode === "nearby";
       shape.dataset.kind = view.board[i];
       count.hidden = remaining === 0;
-      count.textContent = layered && remaining ? String(remaining) : "";
+      count.textContent = nearby ? remaining > 1 ? String(remaining) + "+" : "+" : layered && remaining ? String(remaining) : "";
       button.classList.toggle("target", remaining > 0);
       button.classList.toggle("layered", remaining > 1);
+      button.classList.toggle("nearby", nearby);
+      button.classList.toggle("target-hit", targetHits.has(i));
       button.classList.toggle("flash", hits.has(i));
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " target " + (remaining === 1 ? "hit" : "hits") + " left" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? "nearby target" : "target") + " " + (remaining === 1 ? "hit" : "hits") + " left" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
     upcoming.forEach((column, col) => column.forEach((tile, k) => {
-      const shape = game.refillAt(col, view.used[col] + k);
+      const offset = PREVIEW - 1 - k;
+      const shape = game.refillAt(col, view.used[col] + offset);
+      const label = (offset === 0 ? "Next" : "Refill " + (offset + 1)) + ": " + shape;
       tile.dataset.kind = shape;
-      tile.title = shape;
-      tile.setAttribute("aria-label", shape);
+      tile.dataset.offset = offset;
+      tile.title = label;
+      tile.setAttribute("aria-label", label);
     }));
     $("moves").textContent = "Moves: " + view.moves + "/" + level.medals.bronze;
     $("cleared").textContent = "Targets: " + level.targets.filter((t) => !view.remaining[t.cell]).length + "/" + level.targets.length;
@@ -381,9 +435,12 @@
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];
     game = createGame(level);
+    targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     $("level-title").textContent = level.title;
     document.title = "Cascade \u2014 " + level.title;
-    $("instructions").textContent = level.targets.some((t) => t.hits > 1) ? "Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer." : "Clear every marked cell at least once. Marks stay on their cells when shapes fall.";
+    const hasNearby = level.targets.some((t) => t.mode === "nearby");
+    const hasLayers = level.targets.some((t) => t.hits > 1);
+    $("instructions").textContent = hasNearby ? "Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells." + (hasLayers ? " Numbers show hits left." : "") : hasLayers ? "Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer." : "Clear every marked cell at least once. Marks stay on their cells when shapes fall.";
     $("solution").open = false;
     $("solution-moves").replaceChildren(...level.solution.map(([i, j]) => element("li", null, labelCell(i) + " \u2194 " + labelCell(j))));
     renderPicker();
@@ -425,7 +482,7 @@
     busy = true;
     for (const [k, wave] of result.waves.entries()) {
       say("Cascade " + (k + 1) + " of " + result.waves.length);
-      draw(wave.before, wave.hits);
+      draw(wave.before, wave.hits, wave.targetHits);
       await pause();
       if (token !== turn) return;
       draw(wave.after);

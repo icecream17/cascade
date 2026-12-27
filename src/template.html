@@ -13,16 +13,16 @@
     <div class="level-picker"><label for="level-select">Level</label><select id="level-select"></select></div>
     <h1 id="level-title">Cascade</h1>
     <p id="instructions"></p>
-    <p class="sub">Swap neighboring shapes to make a horizontal or vertical match of 3+. Invalid swaps don't count.</p>
-    <div class="medals" id="medals" aria-label="Medal move limits"></div>
-    <div id="best" role="status"></div>
+    <p class="sub">Swap neighbors to match 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="hits-left"></span></div>
+  <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
+  <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
-  <p class="sub">Upcoming shapes by column, next at the top (9 shown).</p>
-  <div class="queues" id="queues" aria-label="Upcoming shapes"></div>
   <p id="status" role="status"></p>
   <div class="actions"><button id="reset" type="button">Reset</button></div>
+  <div class="medals" id="medals" aria-label="Medal move limits"></div>
+  <div id="best" role="status"></div>
   <details id="solution">
     <summary>Show solution</summary>
     <p class="sub">From reset. R = row, C = column (1-based).</p>

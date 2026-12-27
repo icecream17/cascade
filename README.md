@@ -6,8 +6,9 @@ Hopefully good match-three levels, with deterministic puzzles built from seeded,
 
 - **test level 1:** clear the five marked positions. Gold / silver / bronze: 3 / 5 / 10 moves.
 - **test level 2:** clear the four marked positions; the center needs two hits. Gold / silver / bronze: 4 / 6 / 10 moves.
+- **test level 3:** combine layered targets with nearby targets. Dashed + marks accept a match on the cell or its orthogonal neighbors. Gold / silver / bronze: 5 / 7 / 12 moves.
 
-Select adjacent shapes; only swaps creating a horizontal or vertical match of three or more count. Marks belong to positions, not moving shapes. A matched position takes one hit per cascade wave, even at an intersection. The next nine refills are visible per column, and reset restores the exact same board and streams. Best clears are saved locally on this browser when storage is available. Solutions are optional, concise swap lists.
+Select adjacent shapes; only swaps creating a horizontal or vertical match of three or more count. Marks belong to positions, not moving shapes. A target takes at most one hit per cascade wave, even at an intersection or when multiple neighbors match. The next nine refills are visible above each column, with the next shape closest to the board, and reset restores the exact same board and streams. Best clears are saved locally on this browser when storage is available. Solutions are optional, concise swap lists.
 
 ## Development
 
@@ -20,7 +21,7 @@ npm run check
 Edit files in `src/`, not the generated `index.html`. The latter is a self-contained artifact, checked in for GitHub Pages and direct offline play.
 
 - `src/engine.js`: deterministic pure gameplay rules; no DOM, storage or animation.
-- `src/levels.js`: authored level definitions (geometry, palette, seed, target positions and hit counts, medal thresholds and key).
+- `src/levels.js`: authored level definitions (geometry, palette, seed, target positions, modes and hit counts, medal thresholds and key).
 - `src/app.js`, `src/style.css`, `src/template.html`: presentation, interaction and cascade animation.
 - `src/progress.js`: independent, revision-aware personal bests.
 - `tools/solve.js`: bounded exhaustive search over legal move histories, sharing the exact gameplay engine.
@@ -28,6 +29,6 @@ Edit files in `src/`, not the generated `index.html`. The latter is a self-conta
 
 ### Adding a level
 
-Add a new object to `LEVELS`. Cell indices are zero-based row-major (e.g. the 5×5 center is 12); a key is an array of adjacent cell-index pairs. Choose a fixed seed and palette from `SHAPES`; target each position with a positive number of required hits (1 for ordinary targets). Set ordered gold, silver and bronze move limits. No UI changes are needed. The engine validates level definitions, and the test suite verifies all published solutions. For small levels, use `search(level, depth)` to check whether any shorter solution exists and compare the space of valid routes. Deliberately choose bronze and silver routes and check them, too.
+Add a new object to `LEVELS`. Cell indices are zero-based row-major (e.g. the 5×5 center is 12); a key is an array of adjacent cell-index pairs. Choose a fixed seed and palette from `SHAPES`; target each position with a positive number of required hits (1 for ordinary targets). Omit `mode` for direct hits, or set `mode: "nearby"` to accept the target cell or any orthogonal neighbor. Set ordered gold, silver and bronze move limits. No UI changes are needed. The engine validates level definitions, and the test suite verifies all published solutions. For small levels, use `search(level, depth)` to check whether any shorter solution exists and compare the space of valid routes. Deliberately choose bronze and silver routes and check them, too.
 
 Avoid changing a published puzzle's behavior invisibly: keep its id, increase its revision if the puzzle changes, and preserve old seed/rule algorithms when introducing a new one. Add novel mechanics as explicit opt-in level rules or palette entries, with focused tests; do not silently change classic matching for the existing puzzles. See [design notes](DESIGN.md).

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,medalFor,adjacent} from '../src/engine.js';
+import {createGame,validateLevel,matched,solved,medalFor,adjacent,targetHit} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-const [one,two] = LEVELS;
+const [one,two,three] = LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -16,9 +16,19 @@ function play(level, path) {
     assert.equal(matched(level,state.board).size,0);
     assert.deepEqual(game.step(before,...move,{recordWaves:false}).state,state);
     for (const wave of result.waves) {
+      const expected = new Set();
       for (const [cell,remaining] of wave.before.remaining.entries()) {
-        assert.equal(wave.after.remaining[cell],Math.max(0,remaining - Number(wave.hits.has(cell))));
+        const target = level.targets.find(t => t.cell === cell);
+        // Independent coordinate calculation, not the engine's targetHit helper.
+        const hit = remaining > 0 && [...wave.hits].some(i => {
+          const distance = Math.abs(Math.floor(i / level.width) - Math.floor(cell / level.width)) +
+            Math.abs(i % level.width - cell % level.width);
+          return distance === 0 || (target.mode === 'nearby' && distance === 1);
+        });
+        if (hit) expected.add(cell);
+        assert.equal(wave.after.remaining[cell],remaining - Number(hit));
       }
+      assert.deepEqual(wave.targetHits,expected);
     }
   }
   return state;
@@ -78,13 +88,16 @@ test('intersecting horizontal and vertical matches inflict one hit per wave', ()
   assert.equal(waves[0].after.remaining[12],3);
 });
 
-test('both puzzles have valid routes at every medal tier', () => {
+test('all puzzles have valid routes at every medal tier', () => {
   const routes = [
     [one,[[12,17],[13,14],[15,20],[11,12],[7,8]],'silver'],
     [one,[[15,20],[15,16],[1,2],[10,11],[3,4],[1,6]],'bronze'],
     [two,[[12,17],[7,8],[7,12],[14,19],[13,18]],'silver'],
     [two,[[2,7],[11,16],[6,7],[12,13],[0,5],[6,11],[21,22]],'bronze'],
     [two,[[4,9],[12,17],[2,7],[9,14],[11,12],[2,7],[0,1],[10,15],[16,21],[21,22]],'bronze'],
+    [three,[[3,8],[2,3],[15,20],[16,21],[15,16],[1,2],[21,22]],'silver'],
+    [three,[[2,7],[15,20],[16,21],[12,13],[8,13],[16,17],[17,22],[18,23]],'bronze'],
+    [three,[[3,8],[11,16],[0,1],[21,22],[9,14],[17,22],[1,6],[4,9],[12,17],[8,9],[15,16],[13,14]],'bronze'],
   ];
   for (const [level,route,medal] of routes) {
     const state = play(level,route);
@@ -109,4 +122,49 @@ test('geometry, palette and targets are level-local, without a 32-cell bitmap li
   assert.throws(()=>validateLevel({...fixture,targets:[{cell:42,hits:1}]}));
   assert.throws(()=>validateLevel({...fixture,targets:[{cell:41,hits:1},{cell:41,hits:2}]}));
   assert.throws(()=>validateLevel({...fixture,shapes:['star','unknown','circle']}));
+  assert.throws(()=>validateLevel({...fixture,targets:[{cell:41,hits:1,mode:'unknown'}]}));
+});
+
+test('level 3 is five-move minimum and the nearby targets matter', () => {
+  const {counts,wins} = search(three,5);
+  assert.deepEqual(counts.map(({nonwinning,winning}) => [nonwinning,winning]),
+    [[6,0],[22,0],[97,0],[534,0],[3312,26]]);
+  assert(wins.some(path => JSON.stringify(path) === JSON.stringify(three.solution)));
+  const exactOnly = {...three,targets:three.targets.map(({cell,hits}) => ({cell,hits}))};
+  assert.equal(search(exactOnly,5).counts.at(-1).winning,4);
+  const game = createGame(three);
+  let state = game.start();
+  const nearby = new Set(three.targets.filter(t => t.mode === 'nearby').map(t => t.cell));
+  const indirect = new Set(), direct = new Set();
+  for (const move of three.solution) {
+    const result = game.step(state,...move);
+    for (const wave of result.waves) {
+      for (const cell of nearby) {
+        if (wave.hits.has(cell)) direct.add(cell);
+        if (wave.targetHits.has(cell) && !wave.hits.has(cell)) indirect.add(cell);
+      }
+    }
+    state = result.state;
+  }
+  assert(solved(state));
+  assert.deepEqual(indirect,nearby);
+  assert.equal(direct.size,0);
+});
+
+test('nearby targets use orthogonal neighbors, not diagonals or row wrapping', () => {
+  const corner = {cell:4,hits:1,mode:'nearby'};
+  assert(targetHit(three,corner,new Set([4])));
+  assert(targetHit(three,corner,new Set([3])));
+  assert(targetHit(three,corner,new Set([9])));
+  assert(!targetHit(three,corner,new Set([5,8])));
+  assert(!targetHit(three,{cell:0,hits:1,mode:'nearby'},new Set([6])));
+  assert(!targetHit(three,{cell:4,hits:1},new Set([3,9])));
+  const fixture = {...one,seed:65,targets:[{cell:6,hits:2,mode:'nearby'}]};
+  const game = createGame(fixture);
+  const wave = game.step(game.start(),12,17).waves[0];
+  assert(!wave.hits.has(6));
+  assert(wave.hits.has(7));
+  assert(wave.hits.has(11));
+  assert.deepEqual(wave.targetHits,new Set([6]));
+  assert.equal(wave.after.remaining[6],1,'multiple adjacent hits in one wave count once');
 });

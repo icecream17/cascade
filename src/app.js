@@ -17,7 +17,7 @@ for (const config of LEVELS) {
   ids.add(config.id);
 }
 
-let level, game, state, cells, upcoming;
+let level, game, state, cells, upcoming, targetByCell;
 let selected = -1, busy = false, dead = false, turn = 0;
 
 function element(tag, className, text) {
@@ -70,7 +70,7 @@ function makeBoard() {
   const columns = [];
   upcoming = Array.from({length:level.width},(_,col) => {
     const column = element('div','queue');
-    column.setAttribute('aria-label','Column ' + (col+1));
+    column.setAttribute('aria-label','Column ' + (col+1) + ' refill queue, furthest first');
     columns.push(column);
     const tiles = Array.from({length:PREVIEW},() => element('span','shape'));
     column.append(...tiles);
@@ -79,27 +79,37 @@ function makeBoard() {
   $('queues').replaceChildren(...columns);
 }
 
-function draw(view = state, hits = new Set()) {
+function draw(view = state, hits = new Set(), targetHits = new Set()) {
   const ended = solved(state) || state.moves >= level.medals.bronze || dead;
   const layered = level.targets.some(target => target.hits > 1);
   cells.forEach(({button,shape,count},i) => {
     const remaining = view.remaining[i];
+    const nearby = remaining > 0 && targetByCell.get(i)?.mode === 'nearby';
     shape.dataset.kind = view.board[i];
     count.hidden = remaining === 0;
-    count.textContent = layered && remaining ? String(remaining) : '';
+    count.textContent = nearby
+      ? (remaining > 1 ? String(remaining) + '+' : '+')
+      : (layered && remaining ? String(remaining) : '');
     button.classList.toggle('target',remaining > 0);
     button.classList.toggle('layered',remaining > 1);
+    button.classList.toggle('nearby',nearby);
+    button.classList.toggle('target-hit',targetHits.has(i));
     button.classList.toggle('flash',hits.has(i));
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
-      (remaining ? ', '+remaining+' target '+(remaining === 1 ? 'hit' : 'hits')+' left' : ''));
+      (remaining ? ', '+remaining+' '+(nearby ? 'nearby target' : 'target')+' '+(remaining === 1 ? 'hit' : 'hits')+' left' : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
   upcoming.forEach((column,col) => column.forEach((tile,k) => {
-    const shape = game.refillAt(col,view.used[col]+k);
+    // The first piece to enter is visibly closest to the board. This
+    // reverses only the presentation, not the seeded stream or physics.
+    const offset = PREVIEW - 1 - k;
+    const shape = game.refillAt(col,view.used[col]+offset);
+    const label = (offset === 0 ? 'Next' : 'Refill '+(offset+1)) + ': ' + shape;
     tile.dataset.kind = shape;
-    tile.title = shape;
-    tile.setAttribute('aria-label',shape);
+    tile.dataset.offset = offset;
+    tile.title = label;
+    tile.setAttribute('aria-label',label);
   }));
   $('moves').textContent = 'Moves: ' + view.moves + '/' + level.medals.bronze;
   $('cleared').textContent = 'Targets: ' + level.targets.filter(t => !view.remaining[t.cell]).length + '/' + level.targets.length;
@@ -120,11 +130,17 @@ function reset() {
 function selectLevel(id) {
   level = LEVELS.find(config => config.id === id) ?? LEVELS[0];
   game = createGame(level);
+  targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   $('level-title').textContent = level.title;
   document.title = 'Cascade — ' + level.title;
-  $('instructions').textContent = level.targets.some(t => t.hits > 1)
-    ? 'Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer.'
-    : 'Clear every marked cell at least once. Marks stay on their cells when shapes fall.';
+  const hasNearby = level.targets.some(t => t.mode === 'nearby');
+  const hasLayers = level.targets.some(t => t.hits > 1);
+  $('instructions').textContent = hasNearby
+    ? 'Clear all marks. Dashed + targets also accept hits from adjacent (not diagonal) cells.' +
+      (hasLayers ? ' Numbers show hits left.' : '')
+    : hasLayers
+      ? 'Clear every marked cell. Numbers show how many hits are left; each cascade wave removes one layer.'
+      : 'Clear every marked cell at least once. Marks stay on their cells when shapes fall.';
   $('solution').open = false;
   $('solution-moves').replaceChildren(...level.solution.map(([i,j]) => element('li',null,labelCell(i)+' ↔ '+labelCell(j))));
   renderPicker();
@@ -165,7 +181,7 @@ async function choose(i) {
   busy = true;
   for (const [k,wave] of result.waves.entries()) {
     say('Cascade '+(k+1)+' of '+result.waves.length);
-    draw(wave.before,wave.hits);
+    draw(wave.before,wave.hits,wave.targetHits);
     await pause();
     if (token !== turn) return;
     draw(wave.after);

@@ -21,7 +21,7 @@ export function validateLevel(level) {
   }
   if (!Array.isArray(targets) || !targets.length ||
       new Set(targets.map(target => target.cell)).size !== targets.length ||
-      targets.some(({cell,hits}) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1)) {
+      targets.some(({cell,hits,mode = 'exact'}) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !['exact','nearby'].includes(mode))) {
     throw new Error('Invalid level targets: ' + id);
   }
   if (!medals || !['gold','silver','bronze'].every(medal => integer(medals[medal])) ||
@@ -36,6 +36,15 @@ export function adjacent({width,height}, i, j) {
   const size = width * height;
   return Number.isInteger(i) && Number.isInteger(j) && i >= 0 && i < size && j >= 0 && j < size &&
     Math.abs(Math.floor(i / width) - Math.floor(j / width)) + Math.abs(i % width - j % width) === 1;
+}
+
+// Target rules are opt-in per marked cell. A nearby target is a stationary
+// goal, not a blocker: its own cell or an orthogonal neighbor can hit it.
+export function targetHit(level, {cell, mode = 'exact'}, hits) {
+  if (hits.has(cell)) return true;
+  if (mode !== 'nearby') return false;
+  const {width} = level;
+  return [cell-width,cell-1,cell+1,cell+width].some(i => adjacent(level,cell,i) && hits.has(i));
 }
 
 // Union overlapping runs before falling. A cell can take only one hit per wave.
@@ -108,7 +117,13 @@ export function createGame(level) {
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
       const before = recordWaves ? snapshot(b,used,remaining,moves) : null;
-      for (const cell of hits) if (remaining[cell] > 0) remaining[cell]--;
+      const targetHits = recordWaves ? new Set() : null;
+      for (const target of targets) {
+        if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
+          remaining[target.cell]--;
+          if (recordWaves) targetHits.add(target.cell);
+        }
+      }
       for (let col = 0; col < width; col++) {
         let write = height - 1;
         for (let row = height - 1; row >= 0; row--) {
@@ -117,7 +132,7 @@ export function createGame(level) {
         }
         while (write >= 0) b[write-- * width + col] = refillAt(col, used[col]++);
       }
-      if (recordWaves) waves.push({before,hits,after:snapshot(b,used,remaining,moves)});
+      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,moves)});
       hits = matched(level,b);
     }
     return {state:snapshot(b,used,remaining,moves),waves,waveCount};
