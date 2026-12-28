@@ -50,6 +50,8 @@
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
   #collection-goals[data-multiple="true"]{flex:1 1 100%;justify-content:flex-start}
   .collection-goal[data-exact="true"]{flex:1;justify-content:center;border:1px solid var(--edge);padding:4px 5px;border-radius:5px;background:var(--surface)}
+  #collection-goals[data-mixed="true"] .collection-goal{flex:1;justify-content:center}
+  #collection-goals[data-mixed="true"] .collection-goal[data-exact="false"][data-status="fulfilled"]{color:var(--success)}
   .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
   .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
   .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}

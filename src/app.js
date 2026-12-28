@@ -56,6 +56,8 @@ function renderMedals() {
     return card;
   }));
 }
+const mixedCollections = config => (config.collections ?? []).some(goal=>goal.mode==='exact') &&
+  (config.collections ?? []).some(goal=>goal.mode!=='exact');
 function makeCollectionGoals() {
   const goals = level.collections ?? [];
   collectionNodes = goals.map(({shape,mode}) => {
@@ -71,6 +73,7 @@ function makeCollectionGoals() {
   $('collection-goals').replaceChildren(...collectionNodes.map(goal => goal.item));
   $('collection-goals').hidden = !collectionNodes.length;
   $('collection-goals').dataset.multiple = String(collectionNodes.length > 1);
+  $('collection-goals').dataset.mixed = String(mixedCollections(level));
 }
 function makeBoard() {
   document.querySelector('main').dataset.tall = String(level.height > level.width + 1);
@@ -191,7 +194,8 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
   $('protected-left').classList.toggle('breached',intact < protectedSet.size);
   collectionNodes.forEach(({item,label},i) => {
     const goal = level.collections[i], remaining = view.collectionRemaining[i];
-    label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-remaining) + '/' + goal.count;
+    const mixed = mixedCollections(level);
+    label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-remaining) + '/' + goal.count + (mixed && goal.mode !== 'exact' ? '+' : '');
     item.dataset.status = remaining < 0 ? 'overshot' : remaining === 0 ? 'fulfilled' : 'pending';
     if (goal.mode === 'exact') {
       item.setAttribute('aria-label',label.textContent +
@@ -333,7 +337,7 @@ function renderSpecialRules(config) {
   if (config.targets.some(target => target.mode === 'nearby'))
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.');
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
-    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.');
+    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
   if (config.frostedCells?.length)
     addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.');
   if (config.delivery)
@@ -347,7 +351,7 @@ function renderSpecialRules(config) {
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(rules.length >= 3);
+  document.querySelector('main').dataset.complex = String(rules.length >= 3 || mixedCollections(config));
 }
 
 function selectLevel(id) {

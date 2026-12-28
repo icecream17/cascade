@@ -57,6 +57,8 @@
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
   #collection-goals[data-multiple="true"]{flex:1 1 100%;justify-content:flex-start}
   .collection-goal[data-exact="true"]{flex:1;justify-content:center;border:1px solid var(--edge);padding:4px 5px;border-radius:5px;background:var(--surface)}
+  #collection-goals[data-mixed="true"] .collection-goal{flex:1;justify-content:center}
+  #collection-goals[data-mixed="true"] .collection-goal[data-exact="false"][data-status="fulfilled"]{color:var(--success)}
   .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
   .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
   .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}
@@ -563,6 +565,22 @@
       delivery: { start: 2, destination: 23 },
       medals: { gold: 4, silver: 7, bronze: 12 },
       solution: [[12, 13], [9, 14], [7, 12], [22, 23]]
+    },
+    {
+      id: "test-13",
+      revision: 1,
+      title: "test level 13",
+      width: 4,
+      height: 4,
+      seed: 4139,
+      shapes: ["circle", "square", "triangle", "trapezoid"],
+      targets: [],
+      collections: [
+        { shape: "circle", count: 1, mode: "exact" },
+        { shape: "square", count: 6 }
+      ],
+      medals: { gold: 4, silver: 6, bronze: 8 },
+      solution: [[10, 11], [6, 7], [9, 13], [8, 12]]
     }
   ];
 
@@ -770,6 +788,7 @@
       return card;
     }));
   }
+  var mixedCollections = (config) => (config.collections ?? []).some((goal) => goal.mode === "exact") && (config.collections ?? []).some((goal) => goal.mode !== "exact");
   function makeCollectionGoals() {
     const goals = level.collections ?? [];
     collectionNodes = goals.map(({ shape, mode }) => {
@@ -785,6 +804,7 @@
     $("collection-goals").replaceChildren(...collectionNodes.map((goal) => goal.item));
     $("collection-goals").hidden = !collectionNodes.length;
     $("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
+    $("collection-goals").dataset.mixed = String(mixedCollections(level));
   }
   function makeBoard() {
     document.querySelector("main").dataset.tall = String(level.height > level.width + 1);
@@ -896,7 +916,8 @@
     $("protected-left").classList.toggle("breached", intact < protectedSet.size);
     collectionNodes.forEach(({ item, label }, i) => {
       const goal = level.collections[i], remaining = view.collectionRemaining[i];
-      label.textContent = capitalize(goal.shape) + "s: " + (goal.count - remaining) + "/" + goal.count;
+      const mixed = mixedCollections(level);
+      label.textContent = capitalize(goal.shape) + "s: " + (goal.count - remaining) + "/" + goal.count + (mixed && goal.mode !== "exact" ? "+" : "");
       item.dataset.status = remaining < 0 ? "overshot" : remaining === 0 ? "fulfilled" : "pending";
       if (goal.mode === "exact") {
         item.setAttribute("aria-label", label.textContent + (remaining < 0 ? ", too many" : remaining === 0 ? ", exact goal reached" : ", exact goal"));
@@ -1039,7 +1060,7 @@
     if (config.targets.some((target) => target.mode === "nearby"))
       addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble.");
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
-      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt. Other shapes are unrestricted.");
+      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
     if (config.frostedCells?.length)
       addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.");
     if (config.delivery)
@@ -1053,7 +1074,7 @@
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
-    document.querySelector("main").dataset.complex = String(rules.length >= 3);
+    document.querySelector("main").dataset.complex = String(rules.length >= 3 || mixedCollections(config));
   }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];

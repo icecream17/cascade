@@ -51,7 +51,8 @@ test('former level 11 keeps its best when displayed as level 12, new opener star
   const values=new Map([['cascade:best:v1',JSON.stringify({'test-11@1':4,'test-10@1':3})]]);
   const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
   const progress=createProgress(storage,LEVELS);
-  const [opener,former]=LEVELS.slice(-2);
+  const opener=LEVELS.find(level=>level.id==='frost-intro');
+  const former=LEVELS.find(level=>level.id==='test-11');
   assert.equal(opener.title,'test level 11');
   assert.equal(former.title,'test level 12');
   assert.equal(former.id,'test-11');
@@ -66,7 +67,8 @@ test('redesigned levels 9–11 ignore stale scores; adjacent unchanged puzzles k
   const values=new Map([['cascade:best:v1',JSON.stringify({'test-8@1':4,'test-9@1':3,'test-10@1':3,'frost-intro@1':3,'test-11@1':4})]]);
   const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
   const progress=createProgress(storage,LEVELS);
-  assert.deepEqual(LEVELS.slice(7).map(progress.best),[4,null,null,null,4]);
-  for(const level of LEVELS.slice(8,11))assert(progress.record(level,level.medals.gold));
-  assert.deepEqual(LEVELS.slice(7).map(createProgress(storage,LEVELS).best),[4,4,4,5,4]);
+  const nearby=['test-8','test-9','test-10','frost-intro','test-11'].map(id=>LEVELS.find(level=>level.id===id));
+  assert.deepEqual(nearby.map(progress.best),[4,null,null,null,4]);
+  for(const level of nearby.slice(1,4))assert(progress.record(level,level.medals.gold));
+  assert.deepEqual(nearby.map(createProgress(storage,LEVELS).best),[4,4,4,5,4]);
 });

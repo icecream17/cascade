@@ -16,6 +16,7 @@ Hopefully good match-three levels, with deterministic puzzles built from seeded,
 - **test level 10:** pop both corner bubbles while preserving all six protected tiles, with hearts in the palette. Gold / silver / bronze: 4 / 6 / 10 moves.
 - **test level 11:** clear the ten frost-coated pieces; pieces in the interior of a frost patch cannot be swapped until they have a bare neighbor. Gold / silver / bronze: 5 / 9 / 14 moves.
 - **test level 12:** move cargo to the flag and pop two bubbles with heavy trapezoids. Gold / silver / bronze: 4 / 7 / 12 moves. (Formerly level 11; its saved bests are preserved.)
+- **test level 13:** on a compact 4×4 board, collect exactly one circle and at least six squares. Gold / silver / bronze: 4 / 6 / 8 moves.
 
 Select adjacent shapes; only swaps creating a match of three or more count. Ordinary shapes match in rows and columns; a level may include special shapes such as the heart. Marks belong to positions, not moving shapes. Each clear wave removes at most one layer or pops at most one bubble per position, even at an intersection or when multiple neighbors are cleared. A heavy trapezoid that falls after a match crushes the piece below its landing spot in a separate simultaneous impact wave; new arrivals, bottom-row landings, and falling caused by impacts do not trigger a crush. Impacts count as ordinary clears for objectives. The next nine refills are visible above each column, with the next shape closest to the board, and reset restores the exact same board and streams. Best clears are saved locally on this browser when storage is available. Show solution replays the authored key from reset on the board, highlighting each swap and showing every cascade slowly. Pause, resume or stop anytime; replays never earn medals or alter personal bests.
 
@@ -33,7 +34,8 @@ Edit files in `src/`, not the generated `index.html`. The latter is a self-conta
 - `src/levels.js`: authored level definitions (geometry, palette, seed, target positions, modes and hit counts, optional collection goals, medal thresholds and key).
 - `src/app.js`, `src/style.css`, `src/template.html`: presentation, interaction and cascade animation.
 - `src/progress.js`: independent, revision-aware personal bests.
-- `tools/difficulty.js`: reproducible uniform and visible-progress player proxies for comparing difficulty and medal budgets; `node tools/difficulty.js [test-6]`.
+- `tools/difficulty.js`: reproducible uniform, visible-progress and single-settled-move player proxies for comparing difficulty and medal budgets; `node tools/difficulty.js [test-6]`.
+- `tools/quality.js`: exact bounded opening-choice and gold-wave diagnostics; `node tools/quality.js [test-8]`. Not a human difficulty estimator.
 - `tools/solve.js`: bounded exhaustive search over legal move histories, sharing the exact gameplay engine and stopping failed histories.
 - `test/` and `test-level-1.mjs`: tests for determinism, mechanics, medals, personal bests and published keys.
 

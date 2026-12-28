@@ -4,7 +4,7 @@ import {LEVELS} from '../src/levels.js';
 import {measureDifficulty} from '../tools/difficulty.js';
 
 test('difficulty trials are reproducible and partition outcomes',()=>{
-  for(const level of LEVELS) for(const policy of ['uniform','immediate']){
+  for(const level of LEVELS) for(const policy of ['uniform','immediate','settled']){
     const result=measureDifficulty(level,{trials:50,policy});
     assert.deepEqual(result,measureDifficulty(level,{trials:50,policy}));
     assert.equal(result.clears+result.losses+result.dead+result.timedOut,result.trials);

@@ -752,3 +752,48 @@ test('revised frost bank requires a five-move setup and unlocks a previously tra
   assert.equal(third.state.frostedCells.length,4);
   assert(solved(play(elevenR2,elevenR2.solution)));
 });
+
+test('level 13 has a unique four-move gold and a genuine single-circle heavy-impact constraint',()=>{
+  const level=LEVELS.find(level=>level.id==='test-13');
+  const result=search(level,8,{keepWins:100});
+  assert.deepEqual(result.counts.map(c=>c.winning),[0,0,0,1,6,8,8,2]);
+  assert.equal(result.counts.at(-1).nonwinning,0);
+  assert.deepEqual(result.wins.filter(path=>path.length===4),[level.solution]);
+  // Verify every winning route through the cap. Ordinary circle matches
+  // necessarily clear at least three, so the only circle must be an impact.
+  const game=createGame(level);
+  for(const path of result.wins){
+    let state=game.start(),circleClears=0;
+    for(const move of path){
+      const step=game.step(state,...move);
+      for(const wave of step.waves){
+        const hits=[...wave.hits].filter(cell=>wave.before.board[cell]==='circle');
+        if(hits.length){
+          assert.equal(wave.kind,'impact');
+          assert.equal(hits.length,1);
+          circleClears+=hits.length;
+        }
+      }
+      state=step.state;
+    }
+    assert(solved(state));
+    assert.equal(circleClears,1);
+  }
+  const initial=game.start();
+  const tempting=game.step(initial,8,12);
+  assert.deepEqual(tempting.state.collectionRemaining,[0,3]);
+  assert(!failed(tempting.state),'immediate visible progress is a viable but non-gold decoy');
+  let state=initial,totalSquares=0;
+  const goalHistories=[],waveCounts=[];
+  for(const move of level.solution){
+    const step=game.step(state,...move);
+    for(const wave of step.waves)totalSquares+=[...wave.hits].filter(cell=>wave.before.board[cell]==='square').length;
+    state=step.state;
+    goalHistories.push(state.collectionRemaining);
+    waveCounts.push(step.waves.length);
+  }
+  assert.deepEqual(goalHistories,[[1,6],[1,6],[0,2],[0,0]]);
+  assert.deepEqual(waveCounts,[1,1,2,3]);
+  assert(totalSquares>6,'minimum square goal intentionally accepts extra clears');
+  assert(solved(state));
+});
