@@ -31,7 +31,20 @@ function play(level, path) {
           next.add(landing);
           assert.equal(wave.before.board[cell],wave.after.board[landing]);
         }
+        for(let col=0;col<level.width;col++){
+          const consumed=wave.after.used[col]-wave.before.used[col];
+          for(let n=0;n<consumed;n++){
+            if((level.frostedRefills??[]).some(r=>r.col===col&&r.index===wave.before.used[col]+n))
+              next.add((consumed-1-n)*level.width+col);
+          }
+        }
         assert.deepEqual(new Set(wave.after.frostedCells),next);
+        if (level.frostedRefills?.length) {
+          const pending=level.frostedRefills.filter(r=>r.index>=wave.after.used[r.col]).length;
+          assert.equal(wave.after.pendingFrost,pending);
+          assert.equal(wave.before.frostedCells.length+wave.before.pendingFrost-
+            wave.after.frostedCells.length-pending,[...wave.hits].filter(c=>coat.has(c)).length);
+        }
         coat=next;
       }
       assert.deepEqual(new Set(state.frostedCells),coat);
@@ -879,4 +892,58 @@ test('level 10 revision 3 makes heart diagonals, bubbles and protection cooperat
   const unprotected=search({...tenR3,protectedCells:[]},2,{keepWins:0});
   assert.deepEqual(unprotected.counts.map(c=>c.winning),[0,1]);
   assert.deepEqual(search({...tenR3,targets:tenR3.targets.map(({cell,hits})=>({cell,hits}))},5,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,0,0]);
+});
+
+test('queued frost is finite, visible before entry, and required for victory',()=>{
+  const level=LEVELS.find(l=>l.id==='test-14'),game=createGame(level),initial=game.start();
+  assert.equal(initial.pendingFrost,2);
+  assert.deepEqual(initial.frostedCells,[2,3,6,7]);
+  assert(!solved({...initial,frostedCells:[]}), 'undelivered frost still counts');
+  const copy=structuredClone(initial);
+  for(let col=0;col<level.width;col++)for(let n=0;n<20;n++){
+    assert.equal(game.refillFrostAt(col,n),(col===2||col===3)&&n===0);
+    game.refillAt(col,n);
+  }
+  assert.deepEqual(game.start(),copy,'previewing does not consume frost or pieces');
+  let state=initial;
+  const remaining=[],waves=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);
+    waves.push(r.waves);
+    state=r.state;
+    remaining.push([state.frostedCells.length,state.pendingFrost]);
+  }
+  assert.deepEqual(remaining,[[4,2],[6,0],[2,0],[0,0]]);
+  assert.deepEqual(waves.map(w=>w.length),[1,1,2,2]);
+  assert(!frostExposed(level,new Set(waves[1][0].after.frostedCells),11),'entering pieces can enlarge the trapped bank');
+  assert(waves[2][0].hits.has(11),'clear the trapped tile without swapping it');
+  assert(solved(state));
+  assert.deepEqual(play(level,level.solution),state);
+  assert.deepEqual(game.start(),copy,'reset restores the queue as well as the board');
+  const r=search(level,4,{keepWins:100});
+  assert.deepEqual(r.counts.map(c=>[c.nonwinning,c.winning]),[[5,0],[25,0],[128,0],[666,2]]);
+  assert.deepEqual(search({...level,frostedRefills:[]},3,{keepWins:0}).counts.map(c=>c.winning),[0,0,1]);
+  for(const frost of [null,[null],[{col:-1,index:0}],[{col:4,index:0}],[{col:2,index:-1}],
+      [{col:2,index:0},{col:2,index:0}],[{col:1,index:1.5}]]){
+    assert.throws(()=>validateLevel({...level,frostedRefills:frost}),/Invalid frosted refills/);
+  }
+});
+
+test('a queue-only frost objective can clear an arrival later in the same move',()=>{
+  // Existing level 1 seed guarantees a match that uses the first refill
+  // of column zero in wave 2. No starting coating or target is required.
+  const level={...LEVELS[0],targets:[],frostedRefills:[{col:0,index:0}]};
+  const game=createGame(level),start=game.start();
+  assert.deepEqual(start.frostedCells,[]);
+  assert.equal(start.pendingFrost,1);
+  assert(!solved(start));
+  const r=game.step(start,11,16);
+  assert.deepEqual(r.waves[0].after.frostedCells,[0]);
+  assert.equal(r.waves[0].after.pendingFrost,0);
+  assert(!solved(r.waves[0].after));
+  assert(r.waves[1].hits.has(0));
+  assert.deepEqual(r.waves[1].after.frostedCells,[]);
+  assert(solved(r.state));
+  assert.deepEqual(game.start(),start);
+  assert.throws(()=>validateLevel({...level,frostedRefills:[]}),/Invalid level collection goals/);
 });

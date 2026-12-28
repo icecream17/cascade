@@ -56,6 +56,7 @@ function renderMedals() {
     return card;
   }));
 }
+const hasFrost = config => Boolean(config.frostedCells?.length || config.frostedRefills?.length);
 const mixedCollections = config => (config.collections ?? []).some(goal=>goal.mode==='exact') &&
   (config.collections ?? []).some(goal=>goal.mode!=='exact');
 function makeCollectionGoals() {
@@ -92,7 +93,7 @@ function makeBoard() {
       flag.setAttribute('aria-hidden','true');
       button.append(flag);
     }
-    const frostBadge = level.frostedCells?.length ? element('span','frost-badge') : null;
+    const frostBadge = hasFrost(level) ? element('span','frost-badge') : null;
     if (frostBadge) {
       frostBadge.setAttribute('aria-hidden','true');
       button.append(frostBadge);
@@ -105,8 +106,16 @@ function makeBoard() {
     const column = element('div','queue');
     column.setAttribute('aria-label','Column ' + (col+1) + ' refill queue, furthest first');
     columns.push(column);
-    const tiles = Array.from({length:PREVIEW},() => element('span','shape'));
-    column.append(...tiles);
+    const tiles = Array.from({length:PREVIEW},() => {
+      const shape=element('span','shape');
+      if(!level.frostedRefills?.length){column.append(shape);return {shape};}
+      // A wrapper avoids clipping a snowflake on nonrectangular shapes.
+      const slot=element('span','queue-slot'),badge=element('span','queue-frost-badge','❅');
+      badge.setAttribute('aria-hidden','true');
+      slot.append(shape,badge);
+      column.append(slot);
+      return {shape,slot,badge};
+    });
     return tiles;
   });
   $('queues').replaceChildren(...columns);
@@ -156,12 +165,15 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
-  upcoming.forEach((column,col) => column.forEach((tile,k) => {
+  upcoming.forEach((column,col) => column.forEach(({shape:tile,slot,badge},k) => {
     // The first piece to enter is visibly closest to the board. This
     // reverses only the presentation, not the seeded stream or physics.
     const offset = PREVIEW - 1 - k;
-    const shape = game.refillAt(col,view.used[col]+offset);
-    const label = (offset === 0 ? 'Next' : 'Refill '+(offset+1)) + ': ' + shape;
+    const index=view.used[col]+offset;
+    const shape = game.refillAt(col,index);
+    const coated=game.refillFrostAt(col,index);
+    const label = (offset === 0 ? 'Next' : 'Refill '+(offset+1)) + ': ' + shape + (coated ? ', frost-coated' : '');
+    if(slot){slot.classList.toggle('queue-frosted',coated);badge.hidden=!coated;}
     tile.dataset.kind = shape;
     tile.dataset.offset = offset;
     tile.title = label;
@@ -176,8 +188,12 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     $(id).textContent = label + ': ' + (total-left) + '/' + total;
   }
   $('frost-status').hidden = !view.frostedCells;
-  if (view.frostedCells) $('frost-status').textContent =
-    'Frost: '+(level.frostedCells.length-view.frostedCells.length)+'/'+level.frostedCells.length;
+  if (view.frostedCells) {
+    const total=(level.frostedCells?.length??0)+(level.frostedRefills?.length??0);
+    const pending=view.pendingFrost??0;
+    $('frost-status').textContent='Frost: '+(total-view.frostedCells.length-pending)+'/'+total+
+      (level.frostedRefills?.length?' · '+pending+' queued':'');
+  }
   else $('frost-status').textContent = '';
   $('delivery-status').hidden = !view.delivery;
   if (view.delivery) {
@@ -339,8 +355,10 @@ function renderSpecialRules(config) {
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.');
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
-  if (config.frostedCells?.length)
+  if (hasFrost(config))
     addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.');
+  if (config.frostedRefills?.length)
+    addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and clear them too.');
   if (config.delivery)
     addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.');
   if (config.protectedCells?.length)
@@ -352,7 +370,7 @@ function renderSpecialRules(config) {
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(rules.length >= 3 || mixedCollections(config));
+  document.querySelector('main').dataset.complex = String(rules.length >= 3 || mixedCollections(config) || Boolean(config.frostedRefills?.length));
 }
 
 function selectLevel(id) {
@@ -367,7 +385,7 @@ function selectLevel(id) {
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
   if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
     layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
-  if (level.frostedCells?.length) instructions.push('Clear every frost-coated piece.');
+  if (hasFrost(level)) instructions.push(level.frostedRefills?.length ? 'Clear every frost-coated piece, including those in the refill queues.' : 'Clear every frost-coated piece.');
   if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
   if (protectedSet.size) instructions.push('Keep every protected tile intact.');
   const goals = level.collections ?? [];

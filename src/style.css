@@ -60,6 +60,12 @@
   .queue{display:grid;justify-items:center;gap:2px;padding:3px}
   .queue .shape{width:15px}
   .queue .shape:last-child{width:19px}
+  .queue-slot{position:relative;display:grid;place-items:center;width:30px;height:19px;border:1px solid transparent;border-radius:4px}
+  .queue-slot .shape:last-child{width:15px}
+  .queue-slot:last-child .shape{width:19px}
+  .queue-slot.queue-frosted{background:var(--frost-fill);border-color:var(--frost-edge);justify-items:start;padding-left:2px}
+  .queue-frost-badge{position:absolute;right:0;top:0;color:var(--frost-lock);font-size:10px;line-height:12px;font-weight:850;pointer-events:none}
+  .queue-frost-badge[hidden]{display:none}
   .queue-caption{margin:4px 0}
   .queues + .board{border-radius:0 0 8px 8px}
   .sub{font-size:13px;opacity:.85}

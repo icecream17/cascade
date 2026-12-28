@@ -34,7 +34,7 @@ for (const level of LEVELS) test(level.id+' replay trajectories preserve actual 
           const offset=-fromRow-1;
           assert.equal(after.board[to],game.refillAt(col,before.used[col]+offset));
           assert.notEqual(after.delivery?.cell,to);
-          assert(!after.frostedCells?.includes(to));
+          assert.equal(after.frostedCells?.includes(to)??false,game.refillFrostAt(col,before.used[col]+offset));
         }
         assert(fromRow<=Math.floor(to/level.width));
       }

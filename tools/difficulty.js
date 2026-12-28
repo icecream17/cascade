@@ -52,7 +52,7 @@ function evaluateSettled(level,state,move,game) {
   if (failed(next)) return {unsafe:true,progress:0,next};
   let progress=state.remaining.reduce((sum,n,i)=>sum+n-next.remaining[i],0);
   progress+=state.collectionRemaining.reduce((sum,n,i)=>sum+(n-next.collectionRemaining[i])/3,0);
-  if(state.frostedCells)progress+=(state.frostedCells.length-next.frostedCells.length)/3;
+  if(state.frostedCells)progress+=(state.frostedCells.length+(state.pendingFrost??0)-next.frostedCells.length-(next.pendingFrost??0))/3;
   if(state.delivery){
     const {destination}=state.delivery;
     const distance=p=>Math.abs(p%level.width-destination%level.width)+

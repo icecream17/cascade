@@ -109,4 +109,12 @@ export const LEVELS = [
     medals: {gold:4,silver:6,bronze:8},
     solution: [[10,11],[6,7],[9,13],[8,12]],
   },
+  {
+    id: 'test-14', revision: 1, title: 'test level 14',
+    width: 4, height: 5, seed: 529, shapes: [...CLASSIC_SHAPES],
+    targets: [], frostedCells: [2,3,6,7],
+    frostedRefills: [{col:2,index:0},{col:3,index:0}],
+    medals: {gold:4,silver:8,bronze:12},
+    solution: [[8,9],[11,15],[18,19],[14,15]],
+  },
 ];
