@@ -65,6 +65,9 @@ export function playReplayBatch({board,cells,width,entries,hidden = [],cue = [],
           {transform:translate(x/2-Math.sign(y)*arc,y/2+Math.sign(x)*arc),offset:.5},
           {transform:translate(0,0)}
         ];
+      } else if (kind === 'track') {
+        const x = rects[from].left-rect.left, y = rects[from].top-rect.top;
+        frames = [{transform:translate(x,y)},{transform:translate(0,0)}];
       } else if (kind === 'settle') {
         const y = (fromRow-Math.floor(to/width))*rowPitch;
         frames = [{transform:translate(0,y)},{transform:translate(0,0)}];

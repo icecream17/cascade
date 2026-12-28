@@ -132,4 +132,13 @@ export const LEVELS = [
     medals: {gold:5,silver:8,bronze:12},
     solution: [[0,1],[5,6],[2,6],[13,17],[8,12]],
   },
+  {
+    id: 'test-17', revision: 1, title: 'level 17',
+    width: 5, height: 5, seed: 402, shapes: [...CLASSIC_SHAPES],
+    track: [6,7,8,13,18,17,16,11],
+    targets: [{cell:15,hits:1},{cell:24,hits:1}],
+    delivery: {start:17,destination:7},
+    medals: {gold:5,silver:8,bronze:12},
+    solution: [[12,13],[7,12],[7,12],[20,21],[15,16]],
+  },
 ];

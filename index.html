@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -15,6 +15,8 @@
   .stats{display:flex;justify-content:space-between;font-weight:650;gap:8px}
   .board{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;background:var(--surface);padding:6px;border:1px solid var(--edge);border-radius:8px}
   .cell{aspect-ratio:1;display:grid;place-items:center;background:var(--tile);border:1px solid var(--edge);border-radius:5px;position:relative;padding:0;cursor:pointer;min-width:0}
+  .cell.track:not(.frosted){background:var(--track-tile)}
+  .track-badge{position:absolute;right:3px;bottom:3px;width:18px;height:18px;display:grid;place-items:center;border-radius:3px;background:var(--track);color:var(--surface);font-size:16px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
   .cell.protected{box-shadow:inset 0 0 0 2px var(--protect)}
   .cell.protected .target-count{background:var(--protect);font-size:10px}
   .cell.protected.breached{box-shadow:inset 0 0 0 2px var(--error)}
@@ -82,6 +84,7 @@
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
   .rule-row[data-rule="square"] .rule-icon{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
   .rule-row[data-rule="square"] .rule-icon .shape{width:100%}
+  .rule-row[data-rule="track"] .rule-icon{border:1px solid var(--track);background:var(--track-tile);color:var(--track);font-size:20px;border-radius:4px}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -211,10 +214,13 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
+    }
+    if (!Array.isArray(track) || track.length && (track.length < 4 || new Set(track).size !== track.length || track.some((cell, i) => !adjacent(level2, cell, track[(i + 1) % track.length])))) {
+      throw new Error("Invalid track loop: " + id);
     }
     if (!Array.isArray(targets) || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
       throw new Error("Invalid level targets: " + id);
@@ -298,7 +304,9 @@
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [] } = level2;
+    const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
+    const trackDest2 = new Map(trackSteps.map(({ from, to }) => [from, to]));
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
     const hasHeavy = shapes.includes("trapezoid");
     const hasFrost2 = Boolean(frostedCells.length || frostedRefills.length);
@@ -366,7 +374,26 @@
       let waveCount = 0;
       let impactSources;
       let impactWave = false;
-      while (hits.size) {
+      let advanceTrack = trackSteps.length > 0;
+      while (hits.size || advanceTrack) {
+        if (!hits.size) {
+          advanceTrack = false;
+          const before2 = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : null;
+          const carried = track.map((cell) => b[cell]);
+          for (const [i2, { to }] of trackSteps.entries()) b[to] = carried[i2];
+          if (cargo && trackDest2.has(cargo.cell)) cargo.cell = trackDest2.get(cargo.cell);
+          if (frost) frost = new Set([...frost].map((cell) => trackDest2.get(cell) ?? cell));
+          if (recordWaves) waves.push({
+            kind: "track",
+            before: before2,
+            after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost),
+            hits: /* @__PURE__ */ new Set(),
+            targetHits: /* @__PURE__ */ new Set(),
+            shifts: trackSteps.map((shift) => ({ ...shift }))
+          });
+          hits = matched(level2, b);
+          continue;
+        }
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
         const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
@@ -669,6 +696,20 @@
       protectedCells: [10],
       medals: { gold: 5, silver: 8, bronze: 12 },
       solution: [[0, 1], [5, 6], [2, 6], [13, 17], [8, 12]]
+    },
+    {
+      id: "test-17",
+      revision: 1,
+      title: "level 17",
+      width: 5,
+      height: 5,
+      seed: 402,
+      shapes: [...CLASSIC_SHAPES],
+      track: [6, 7, 8, 13, 18, 17, 16, 11],
+      targets: [{ cell: 15, hits: 1 }, { cell: 24, hits: 1 }],
+      delivery: { start: 17, destination: 7 },
+      medals: { gold: 5, silver: 8, bronze: 12 },
+      solution: [[12, 13], [7, 12], [7, 12], [20, 21], [15, 16]]
     }
   ];
 
@@ -767,6 +808,9 @@
             { transform: translate(x / 2 - Math.sign(y) * arc, y / 2 + Math.sign(x) * arc), offset: 0.5 },
             { transform: translate(0, 0) }
           ];
+        } else if (kind === "track") {
+          const x = rects[from].left - rect.left, y = rects[from].top - rect.top;
+          frames = [{ transform: translate(x, y) }, { transform: translate(0, 0) }];
         } else if (kind === "settle") {
           const y = (fromRow - Math.floor(to / width)) * rowPitch;
           frames = [{ transform: translate(0, y) }, { transform: translate(0, 0) }];
@@ -842,6 +886,7 @@
   var targetByCell;
   var protectedSet;
   var collectionNodes;
+  var trackDest;
   var selected = -1;
   var busy = false;
   var dead = false;
@@ -858,6 +903,10 @@
   }
   function labelCell(i) {
     return "R" + (Math.floor(i / level.width) + 1) + "C" + (i % level.width + 1);
+  }
+  function trackDirection(from, to) {
+    const delta = to - from;
+    return delta === 1 ? ["\u2192", "right"] : delta === -1 ? ["\u2190", "left"] : delta === level.width ? ["\u2193", "down"] : ["\u2191", "up"];
   }
   function bestLabel(config) {
     const best = progress.best(config);
@@ -914,6 +963,12 @@
       const shape = element("span", "shape"), count = element("span", "target-count");
       count.setAttribute("aria-hidden", "true");
       button.append(shape, count);
+      if (trackDest.has(i)) {
+        button.classList.add("track");
+        const badge = element("span", "track-badge", trackDirection(i, trackDest.get(i))[0]);
+        badge.setAttribute("aria-hidden", "true");
+        button.append(badge);
+      }
       if (level.delivery?.destination === i) {
         const flag = element("span", "destination-flag", "\u2691");
         flag.setAttribute("aria-hidden", "true");
@@ -983,7 +1038,7 @@
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -1074,14 +1129,14 @@
       trapped: frosted && !frostExposed(level, frost, cell)
     };
   }
-  async function replayMotion(token, options) {
+  async function replayMotion(token, options, replayMode = true) {
     const batch = playReplayBatch({ board: $("board"), cells, width: level.width, entries: [], ...options });
     activeMotion = batch;
-    batch.setPaused(replay.paused);
+    batch.setPaused(Boolean(replay?.paused));
     await batch.finished;
     batch.dispose();
     if (activeMotion === batch) activeMotion = null;
-    return token === turn && Boolean(replay);
+    return token === turn && (!replayMode || Boolean(replay));
   }
   async function animateReplaySwap(result, pair, token) {
     if (!replayUsesMotion()) return replayWait(token, REPLAY_CUE);
@@ -1122,10 +1177,35 @@
       hidden: tracks.map(({ to }) => to)
     });
   }
+  async function animateTrack(wave, token, replayMode) {
+    if (!replayUsesMotion()) {
+      const wait = replayMode ? () => replayWait(token, REPLAY_PHASE) : async () => {
+        await delay(280);
+        return token === turn;
+      };
+      if (!await wait()) return false;
+      draw(wave.after);
+      return wait();
+    }
+    draw(wave.after);
+    return replayMotion(token, {
+      kind: "track",
+      duration: 480,
+      entries: wave.shifts.map((shift) => ({ ...shift, ...pieceAt(wave.before, shift.from) })),
+      hidden: wave.shifts.map(({ to }) => to)
+    }, replayMode);
+  }
   async function animateWaves(result, token, replayMode = false) {
-    for (const [k, wave] of result.waves.entries()) {
+    let cascade = 0;
+    for (const wave of result.waves) {
       const prefix = replayMode ? "Solution move " + replay.move + "/" + replay.total + " \xB7 " : "";
-      say(prefix + "Cascade " + (k + 1) + " of " + result.waves.length + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
+      if (wave.kind === "track") {
+        say(prefix + "Track advances one space.");
+        draw(wave.before);
+        if (!await animateTrack(wave, token, replayMode)) return false;
+        continue;
+      }
+      say(prefix + "Cascade " + ++cascade + " of " + result.waveCount + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
       if (replayMode) {
         if (!await animateReplayWave(wave, token)) return false;
@@ -1170,7 +1250,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -1195,18 +1275,22 @@
       addRule("trapezoid", "Heavy trapezoid", "After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.");
     if (config.shapes.includes("heart"))
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
+    if (config.track?.length)
+      addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move; cargo rides along.");
     if (config.squareBlocks)
       addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
-    document.querySelector("main").dataset.complex = String(rules.length >= 3 || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+    document.querySelector("main").dataset.complex = String(rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];
     game = createGame(level);
     targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     protectedSet = new Set(level.protectedCells ?? []);
+    const track = level.track ?? [];
+    trackDest = new Map(track.map((from, i) => [from, track[(i + 1) % track.length]]));
     $("level-title").textContent = level.title;
     document.title = "Cascade \u2014 " + level.title;
     const instructions = [];

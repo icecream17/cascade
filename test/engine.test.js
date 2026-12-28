@@ -24,6 +24,13 @@ function play(level, path) {
       let coat=new Set(before.frostedCells.map(i=>i===move[0]?move[1]:i===move[1]?move[0]:i));
       for(const wave of result.waves) {
         assert.deepEqual(new Set(wave.before.frostedCells),coat);
+        if (wave.kind === 'track') {
+          const rotation=new Map(level.track.map((cell,i)=>[cell,level.track[(i+1)%level.track.length]]));
+          coat=new Set([...coat].map(cell=>rotation.get(cell)??cell));
+          assert.deepEqual(new Set(wave.after.frostedCells),coat);
+          assert.equal(wave.before.pendingFrost,wave.after.pendingFrost);
+          continue;
+        }
         const next=new Set();
         for(const cell of coat) if(!wave.hits.has(cell)){
           const drop=[...wave.hits].filter(hit=>hit>cell&&hit%level.width===cell%level.width).length;
@@ -57,7 +64,10 @@ function play(level, path) {
       for (const wave of result.waves) {
         assert.equal(wave.before.delivery.cell,tracked);
         if(tracked!==null){
-          if(wave.hits.has(tracked)) tracked=null;
+          if (wave.kind === 'track') {
+            const index=level.track.indexOf(tracked);
+            if(index>=0)tracked=level.track[(index+1)%level.track.length];
+          } else if(wave.hits.has(tracked)) tracked=null;
           else tracked+=level.width*[...wave.hits].filter(cell=>cell>tracked&&cell%level.width===tracked%level.width).length;
         }
         assert.equal(wave.after.delivery.cell,tracked);
@@ -1037,4 +1047,76 @@ test('level 16 uses two deliberately staged blocks, not one direct lucky match',
     [[7,0],[11,0],[31,0],[93,0],[294,2]]);
   assert.deepEqual(search(off,6,{keepWins:100}).counts.map(c=>c.winning),[0,0,0,0,0,8]);
   assert.deepEqual(play(level,level.solution),final.state);
+});
+
+test('moving track is an opt-in closed orthogonal loop and moves only on a legal swap',()=>{
+  const level=LEVELS.find(l=>l.id==='test-17'),off={...level,track:[]};
+  for(const track of [null,{},[6,7],[6,7,12,7],[6,8,13,11],[6,7,12,17],[-1,0,5,4],[4,5,10,9]]) {
+    assert.throws(()=>validateLevel({...level,track}),/Invalid track loop/);
+  }
+  const game=createGame(level),plain=createGame(off),initial=game.start();
+  assert.deepEqual(initial,plain.start());
+  // No refill consumed and no board advance when an invalid move is attempted.
+  assert.equal(game.step(initial,0,1),null);
+  assert.deepEqual(game.start(),initial);
+  for(let c=0;c<5;c++)for(let i=0;i<250;i++)assert.equal(game.refillAt(c,i),plain.refillAt(c,i));
+  assert.deepEqual(game.legalSwaps(initial),plain.legalSwaps(initial));
+});
+
+test('a track advances once after ordinary cascades, preserves physical identities and makes new matches',()=>{
+  const level=LEVELS.find(l=>l.id==='test-17'),game=createGame(level);
+  let state=game.start(),trips=[],tracks=[],waveCounts=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);
+    const events=r.waves.filter(w=>w.kind==='track');
+    assert.equal(events.length,1);
+    assert.equal(r.waveCount,r.waves.length-1);
+    const wave=events[0], t=r.waves.indexOf(wave);
+    assert(t>=1);
+    assert.equal(matched(level,wave.before.board).size,0,'the first cascade has settled');
+    assert.deepEqual(wave.shifts,level.track.map((from,i)=>({from,to:level.track[(i+1)%level.track.length]})));
+    assert(!wave.hits.size&&!wave.targetHits.size);
+    assert.deepEqual(wave.after.used,wave.before.used);
+    assert.deepEqual(wave.after.remaining,wave.before.remaining);
+    const destinations=new Map(wave.shifts.map(({from,to})=>[to,from]));
+    for(let to=0;to<state.board.length;to++)assert.equal(wave.after.board[to],wave.before.board[destinations.get(to)??to]);
+    tracks.push([wave.before.delivery.cell,wave.after.delivery.cell]);
+    trips.push(r.waves.length-1-t);
+    waveCounts.push(r.waveCount);
+    state=r.state;
+  }
+  assert.deepEqual(tracks,[[17,16],[16,11],[11,6],[11,6],[6,7]]);
+  assert.deepEqual(trips,[0,0,1,2,0]);
+  assert.deepEqual(waveCounts,[1,2,2,3,1]);
+  assert(solved(state));
+  assert.deepEqual(play(level,level.solution),state);
+  const r=search(level,5,{keepWins:100});
+  assert.deepEqual(r.counts.map(c=>[c.nonwinning,c.winning,c.cargoLost]),[[5,0,2],[6,0,29],[21,0,18],[78,0,109],[328,3,235]]);
+  assert(search({...level,track:[]},5,{keepWins:0}).counts.every(c=>!c.winning));
+});
+
+test('track carries frost through the same physical permutation without consuming refills',()=>{
+  const base=LEVELS.find(l=>l.id==='test-17');
+  const level={...base,frostedCells:[17,16,11],frostedRefills:[{col:4,index:0}]};
+  const game=createGame(level),initial=game.start();
+  const r=game.step(initial,12,13),w=r.waves.find(w=>w.kind==='track');
+  assert(w);
+  const map=new Map(w.shifts.map(({from,to})=>[from,to]));
+  assert.deepEqual(new Set(w.after.frostedCells),new Set(w.before.frostedCells.map(i=>map.get(i)??i)));
+  assert.equal(w.before.pendingFrost,w.after.pendingFrost);
+  assert.equal(w.after.delivery.cell,16);
+});
+
+test('a transient delivery before the track advances does not earn a win',()=>{
+  const base=LEVELS.find(l=>l.id==='test-17');
+  const level={...base,delivery:{...base.delivery,destination:6}},game=createGame(level);
+  let state=game.start();
+  for(const move of level.solution.slice(0,-1))state=game.step(state,...move).state;
+  assert.equal(state.delivery.cell,6);
+  assert(!solved(state),'left layer is still required');
+  const result=game.step(state,...level.solution.at(-1)),track=result.waves.at(-1);
+  assert.equal(track.kind,'track');
+  assert(solved(track.before),'would be a win if evaluated before movement');
+  assert.equal(track.after.delivery.cell,7);
+  assert(!solved(result.state));
 });

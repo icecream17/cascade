@@ -18,7 +18,7 @@ for (const config of LEVELS) {
   ids.add(config.id);
 }
 
-let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes;
+let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest;
 let selected = -1, busy = false, dead = false, turn = 0;
 let replay = null, activeMotion = null;
 const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
@@ -31,6 +31,11 @@ function element(tag, className, text) {
 }
 function labelCell(i) {
   return 'R' + (Math.floor(i / level.width)+1) + 'C' + (i % level.width+1);
+}
+function trackDirection(from,to) {
+  const delta = to-from;
+  return delta===1 ? ['→','right'] : delta===-1 ? ['←','left'] :
+    delta===level.width ? ['↓','down'] : ['↑','up'];
 }
 function bestLabel(config) {
   const best = progress.best(config);
@@ -88,6 +93,12 @@ function makeBoard() {
     const shape = element('span','shape'), count = element('span','target-count');
     count.setAttribute('aria-hidden','true');
     button.append(shape,count);
+    if (trackDest.has(i)) {
+      button.classList.add('track');
+      const badge = element('span','track-badge',trackDirection(i,trackDest.get(i))[0]);
+      badge.setAttribute('aria-hidden','true');
+      button.append(badge);
+    }
     if (level.delivery?.destination === i) {
       const flag = element('span','destination-flag','⚑');
       flag.setAttribute('aria-hidden','true');
@@ -161,6 +172,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     button.setAttribute('aria-label','Row '+(Math.floor(i / level.width)+1)+', column '+(i % level.width+1)+': '+view.board[i]+
       (remaining ? ', '+remaining+' '+(nearby ? (remaining === 1 ? 'bubble' : 'bubbles') : (remaining === 1 ? 'layer' : 'layers'))+' left' : '')+
       (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
+      (trackDest.has(i) ? ', track moves '+trackDirection(i,trackDest.get(i))[1] : '')+
       (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
@@ -250,14 +262,14 @@ function pieceAt(view,cell) {
   return {shape:view.board[cell],cargo:view.delivery?.cell === cell,
     frost:frosted,trapped:frosted && !frostExposed(level,frost,cell)};
 }
-async function replayMotion(token, options) {
+async function replayMotion(token, options, replayMode = true) {
   const batch = playReplayBatch({board:$('board'),cells,width:level.width,entries:[],...options});
   activeMotion = batch;
-  batch.setPaused(replay.paused);
+  batch.setPaused(Boolean(replay?.paused));
   await batch.finished;
   batch.dispose();
   if (activeMotion === batch) activeMotion = null;
-  return token === turn && Boolean(replay);
+  return token === turn && (!replayMode || Boolean(replay));
 }
 async function animateReplaySwap(result, pair, token) {
   if (!replayUsesMotion()) return replayWait(token,REPLAY_CUE);
@@ -296,12 +308,33 @@ async function animateReplayWave(wave, token) {
   return replayMotion(token,{kind:'settle',duration:Math.min(680,300+maxDrop*65),
     entries:entriesFalling,hidden:tracks.map(({to})=>to)});
 }
+// Tracks transport identities horizontally or vertically rather than falling.
+async function animateTrack(wave,token,replayMode) {
+  if (!replayUsesMotion()) {
+    const wait = replayMode ? ()=>replayWait(token,REPLAY_PHASE) :
+      async ()=>{await delay(280);return token===turn;};
+    if (!await wait()) return false;
+    draw(wave.after);
+    return wait();
+  }
+  draw(wave.after);
+  return replayMotion(token,{kind:'track',duration:480,
+    entries:wave.shifts.map(shift=>({...shift,...pieceAt(wave.before,shift.from)})),
+    hidden:wave.shifts.map(({to})=>to)},replayMode);
+}
 // One authoritative renderer for hand-play and demonstration. Reset, stop,
 // or a level switch invalidates the token; no stale animation may draw.
 async function animateWaves(result,token,replayMode = false) {
-  for (const [k,wave] of result.waves.entries()) {
+  let cascade = 0;
+  for (const wave of result.waves) {
     const prefix = replayMode ? 'Solution move '+replay.move+'/'+replay.total+' · ' : '';
-    say(prefix+'Cascade '+(k+1)+' of '+result.waves.length+(wave.kind === 'impact' ? ' · heavy impact' : ''));
+    if (wave.kind === 'track') {
+      say(prefix+'Track advances one space.');
+      draw(wave.before);
+      if (!await animateTrack(wave,token,replayMode)) return false;
+      continue;
+    }
+    say(prefix+'Cascade '+(++cascade)+' of '+result.waveCount+(wave.kind === 'impact' ? ' · heavy impact' : ''));
     draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
     if (replayMode) {
       if (!await animateReplayWave(wave,token)) return false;
@@ -349,7 +382,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -374,12 +407,14 @@ function renderSpecialRules(config) {
     addRule('trapezoid','Heavy trapezoid','After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.');
   if (config.shapes.includes('heart'))
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
+  if (config.track?.length)
+    addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move; cargo rides along.');
   if (config.squareBlocks)
     addRule('square','Square','Still match 3+ in a row or column. A complete 2×2 block of squares also matches.');
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(rules.length >= 3 || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+  document.querySelector('main').dataset.complex = String(rules.length >= 3 || Boolean(config.track?.length) || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
 }
 
 function selectLevel(id) {
@@ -387,6 +422,8 @@ function selectLevel(id) {
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   protectedSet = new Set(level.protectedCells ?? []);
+  const track=level.track ?? [];
+  trackDest=new Map(track.map((from,i)=>[from,track[(i+1)%track.length]]));
   $('level-title').textContent = level.title;
   document.title = 'Cascade — ' + level.title;
   const instructions = [];

@@ -16,7 +16,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -25,6 +25,12 @@ export function validateLevel(level) {
       shapes.some(shape => !SHAPES.includes(shape)) || typeof squareBlocks !== 'boolean' ||
       (squareBlocks && !shapes.includes('square'))) {
     throw new Error('Invalid level geometry, seed or palette: ' + id);
+  }
+  // A track is an ordered, closed, orthogonally adjacent loop of distinct cells.
+  if (!Array.isArray(track) || (track.length && (track.length < 4 ||
+      new Set(track).size !== track.length ||
+      track.some((cell,i) => !adjacent(level,cell,track[(i+1)%track.length]))))) {
+    throw new Error('Invalid track loop: ' + id);
   }
   if (!Array.isArray(targets) ||
       new Set(targets.map(target => target.cell)).size !== targets.length ||
@@ -139,7 +145,9 @@ function snapshot(board, used, remaining, collectionRemaining, moves, breachedCe
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = []} = level;
+  const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
+  const trackDest = new Map(trackSteps.map(({from,to})=>[from,to]));
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const hasHeavy = shapes.includes('trapezoid');
   const hasFrost = Boolean(frostedCells.length || frostedRefills.length);
@@ -205,7 +213,23 @@ export function createGame(level) {
     // never re-triggers weight, and freshly arriving pieces don't hit yet.
     let impactSources;
     let impactWave = false;
-    while (hits.size) {
+    let advanceTrack = trackSteps.length > 0;
+    while (hits.size || advanceTrack) {
+      if (!hits.size) {
+        // Advance exactly once, only after all swap-triggered cascades settle.
+        // A track transports physical pieces simultaneously, not positional
+        // terrain. It neither clears nor consumes refills nor triggers weight.
+        advanceTrack = false;
+        const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost) : null;
+        const carried = track.map(cell=>b[cell]);
+        for (const [i,{to}] of trackSteps.entries()) b[to] = carried[i];
+        if (cargo && trackDest.has(cargo.cell)) cargo.cell = trackDest.get(cargo.cell);
+        if (frost) frost = new Set([...frost].map(cell=>trackDest.get(cell) ?? cell));
+        if (recordWaves) waves.push({kind:'track',before,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost),
+          hits:new Set(),targetHits:new Set(),shifts:trackSteps.map(shift=>({...shift}))});
+        hits = matched(level,b);
+        continue;
+      }
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
       const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost) : null;

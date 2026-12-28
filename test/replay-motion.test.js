@@ -18,6 +18,18 @@ for (const level of LEVELS) test(level.id+' replay trajectories preserve actual 
     const result=game.step(state,...pair);
     for(const wave of result.waves){
       const {before,after,hits}=wave;
+      if(wave.kind==='track'){
+        const map=new Map(wave.shifts.map(({from,to})=>[to,from]));
+        assert.equal(map.size,level.track.length);
+        for(let to=0;to<before.board.length;to++){
+          const from=map.get(to)??to;
+          assert.equal(after.board[to],before.board[from]);
+          assert.equal(after.delivery?.cell===to,before.delivery?.cell===from);
+          assert.equal(after.frostedCells?.includes(to)??false,before.frostedCells?.includes(from)??false);
+        }
+        assert.deepEqual(after.used,before.used);
+        continue;
+      }
       const tracks=settlingTracks(level,hits);
       assert.equal(tracks.length,before.board.length);
       assert.equal(new Set(tracks.map(t=>t.to)).size,tracks.length);
