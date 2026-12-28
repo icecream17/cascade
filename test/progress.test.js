@@ -64,11 +64,28 @@ test('former level 11 keeps its best when displayed as level 12, new opener star
 });
 
 test('redesigned levels 9–11 ignore stale scores; adjacent unchanged puzzles keep theirs',()=>{
-  const values=new Map([['cascade:best:v1',JSON.stringify({'test-8@1':4,'test-9@1':3,'test-10@1':3,'frost-intro@1':3,'test-11@1':4})]]);
+  const values=new Map([['cascade:best:v1',JSON.stringify({'test-8@2':4,'test-9@1':3,'test-10@1':3,'test-10@2':4,'frost-intro@1':3,'test-11@1':4})]]);
   const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
   const progress=createProgress(storage,LEVELS);
   const nearby=['test-8','test-9','test-10','frost-intro','test-11'].map(id=>LEVELS.find(level=>level.id===id));
   assert.deepEqual(nearby.map(progress.best),[4,null,null,null,4]);
   for(const level of nearby.slice(1,4))assert(progress.record(level,level.medals.gold));
   assert.deepEqual(nearby.map(createProgress(storage,LEVELS).best),[4,4,4,5,4]);
+});
+
+
+test('revised levels 5, 8 and 10 ignore old records while unchanged chapter levels retain theirs',()=>{
+  const values=new Map([['cascade:best:v1',JSON.stringify({
+    'test-4@2':3,'test-5@1':4,'test-6@1':4,'test-7@1':4,'test-8@1':4,
+    'test-9@2':4,'test-10@1':3,'test-10@2':4,'frost-intro@2':5,'test-11@1':4,'test-13@1':4,
+  })]]);
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const progress=createProgress(storage,LEVELS);
+  const selected=LEVELS.slice(3);
+  assert.deepEqual(selected.map(progress.best),[3,null,4,4,null,4,null,5,4,4]);
+  for(const id of ['test-5','test-8','test-10']){
+    const level=LEVELS.find(level=>level.id===id);
+    assert(progress.record(level,level.medals.gold));
+  }
+  assert.deepEqual(selected.map(createProgress(storage,LEVELS).best),[3,4,4,4,4,4,4,5,4,4]);
 });

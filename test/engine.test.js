@@ -7,8 +7,8 @@ import {search} from '../tools/solve.js';
 
 // Earlier public revisions remain engine regression fixtures, not selectable puzzles.
 const RETIRED_LEVELS=JSON.parse(readFileSync(new URL('./retired-levels.json',import.meta.url),'utf8'));
-const [one,two,three,four,five,six,seven,eight,nineR2,tenR2,elevenR2,twelve] = LEVELS;
-const [nine,ten,eleven] = RETIRED_LEVELS;
+const [one,two,three,four,fiveR2,six,seven,eightR2,nineR2,tenR3,elevenR2,twelve] = LEVELS;
+const [nine,ten,eleven,eight,five,tenR2] = RETIRED_LEVELS;
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -465,7 +465,7 @@ test('impact-only clears count for layers, bubbles, collection and protection',(
   assert(failed(loss.state));
 });
 
-test('level 8 combines established rules and each special ability independently saves a move',()=>{
+test('retired level 8 combines established rules and each special ability independently saves a move',()=>{
   const combined=search(eight,4);
   assert.deepEqual(combined.counts.map(c=>[c.nonwinning,c.winning]),[[8,0],[55,0],[430,0],[3776,17]]);
   assert(combined.wins.some(path=>JSON.stringify(path)===JSON.stringify(eight.solution)));
@@ -691,7 +691,7 @@ test('revised level 9 requires staging before moving the cargo; no lucky opening
   assert(solved(state));
 });
 
-test('revised level 10 forces both corner bubbles to be reached by diagonal hearts',()=>{
+test('retired level 10 revision 2 forces both corner bubbles to be reached by diagonal hearts',()=>{
   const result=search(tenR2,4,{keepWins:30});
   assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.breached]),[[2,0,3],[10,0,12],[40,0,60],[188,11,226]]);
   assert(result.wins.every(path=>path[0].join(',')==='10,11'));
@@ -796,4 +796,87 @@ test('level 13 has a unique four-move gold and a genuine single-circle heavy-imp
   assert.deepEqual(waveCounts,[1,1,2,3]);
   assert(totalSquares>6,'minimum square goal intentionally accepts extra clears');
   assert(solved(state));
+});
+
+test('revised level 8 has a readable gold route: diagonal hearts trigger a double-hit heavy clear and pop a bubble',()=>{
+  const result=search(eightR2,4);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[13,0],[65,0],[210,4]]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(eightR2.solution)));
+  const game=createGame(eightR2),start=game.start();
+  let state=start;
+  const remaining=[],waves=[];
+  for(const move of eightR2.solution){
+    const r=game.step(state,...move);
+    waves.push(r.waves);
+    state=r.state;
+    remaining.push(state.remaining.reduce((a,b)=>a+b,0));
+  }
+  assert.deepEqual(waves.map(w=>w.length),[1,1,2,1]);
+  assert.deepEqual(remaining,[4,4,1,0]);
+  assert.deepEqual(waves[2][0].hits,new Set([8,13,18]),'deliberate diagonal-only heart match');
+  assert.deepEqual(waves[2][0].targetHits,new Set([18]));
+  assert.equal(waves[2][1].kind,'impact');
+  assert.deepEqual(waves[2][1].impactSources,new Set([8,14]));
+  assert.deepEqual(waves[2][1].hits,new Set([12,18]));
+  assert.deepEqual(waves[2][1].targetHits,new Set([18,16]),'double-hit layer and adjacent bubble from impact');
+  assert(solved(state));
+  for(const [shape,wins] of [['heart',2],['trapezoid',20]]){
+    const plain={...eightR2,shapes:eightR2.shapes.map(s=>s===shape?'star':s)};
+    const other=createGame(plain),rename=s=>s===shape?'star':s;
+    assert.deepEqual(start.board.map(rename),other.start().board);
+    for(let c=0;c<eightR2.width;c++)for(let i=0;i<200;i++)assert.equal(rename(game.refillAt(c,i)),other.refillAt(c,i));
+    assert.deepEqual(search(plain,5,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,0,wins]);
+  }
+});
+
+test('revised level 5 needs an exact four-circle line instead of repeating triples',()=>{
+  const result=search({...fiveR2,medals:{...fiveR2.medals,bronze:10}},10,{keepWins:1000});
+  assert.deepEqual(result.counts.map(c=>c.winning),[0,0,0,5,36,101,151,100,40,0]);
+  assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(fiveR2.solution)));
+  const game=createGame(fiveR2);
+  let state=game.start(),keyWaves=[];
+  for(const move of fiveR2.solution){
+    const r=game.step(state,...move);
+    keyWaves.push(r.waves);
+    state=r.state;
+  }
+  assert.deepEqual(keyWaves.map(w=>w.length),[2,1,1,1]);
+  assert.deepEqual(keyWaves[0].at(-1).after.collectionRemaining,[4,3]);
+  assert.deepEqual(keyWaves[1].at(-1).after.collectionRemaining,[4,3],'a deliberate setup move');
+  assert.deepEqual(keyWaves[2].at(-1).after.collectionRemaining,[4,0]);
+  assert.deepEqual(keyWaves[3][0].hits,new Set([13,14,15,16]));
+  assert([...keyWaves[3][0].hits].every(cell=>keyWaves[3][0].before.board[cell]==='circle'));
+  assert(solved(state));
+  const atLeast={...fiveR2,collections:fiveR2.collections.map(({shape,count})=>({shape,count}))};
+  assert.deepEqual(search(atLeast,2,{keepWins:0}).counts.map(c=>c.winning).slice(0,1),[0]);
+  assert(search(atLeast,2,{keepWins:0}).counts[1].winning>0);
+  const relaxCircles={...fiveR2,collections:[{shape:'circle',count:4},fiveR2.collections[1]]};
+  assert.deepEqual(search(relaxCircles,3,{keepWins:0}).counts.map(c=>Boolean(c.winning)),[false,false,true]);
+});
+
+test('level 10 revision 3 makes heart diagonals, bubbles and protection cooperate in a short cascade',()=>{
+  const result=search(tenR3,5,{keepWins:1000});
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning,c.breached]),[[4,0,6],[15,0,15],[55,0,69],[213,4,297],[799,43,1232]]);
+  assert.equal(new Set(result.wins.filter(p=>p.length===4).map(p=>p[0].join(','))).size,2);
+  assert.equal(new Set(result.wins.map(p=>p[0].join(','))).size,4,'all safe opening moves admit gold+1');
+  const game=createGame(tenR3);
+  let state=game.start(),keyWaves=[];
+  for(const move of tenR3.solution){
+    const r=game.step(state,...move);
+    keyWaves.push(r.waves);
+    state=r.state;
+  }
+  assert.deepEqual(keyWaves.map(w=>w.length),[1,2,1,2]);
+  assert.equal(keyWaves[0][0].targetHits.size,0,'prep move before popping any bubbles');
+  assert.deepEqual(keyWaves[1][0].hits,new Set([7,11,15]));
+  assert.deepEqual(keyWaves[1][0].targetHits,new Set([20]));
+  assert.deepEqual(keyWaves[2][0].targetHits,new Set([0]));
+  assert.deepEqual(keyWaves[3][0].hits,new Set([2,8,14]),'diagonal-only heart match');
+  assert([...keyWaves[3][0].hits].every(i=>keyWaves[3][0].before.board[i]==='heart'));
+  assert.deepEqual(keyWaves[3][1].hits,new Set([9,14,19]));
+  assert.deepEqual(keyWaves[3][1].targetHits,new Set([4,24]),'one vertical match pops both corner bubbles indirectly');
+  assert(solved(state));
+  const unprotected=search({...tenR3,protectedCells:[]},2,{keepWins:0});
+  assert.deepEqual(unprotected.counts.map(c=>c.winning),[0,1]);
+  assert.deepEqual(search({...tenR3,targets:tenR3.targets.map(({cell,hits})=>({cell,hits}))},5,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,0,0]);
 });

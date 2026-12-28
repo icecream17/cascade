@@ -301,6 +301,7 @@ async function animateWaves(result,token,replayMode = false) {
 }
 function reset() {
   turn++;
+  if ($('solution-confirm').open) $('solution-confirm').close();
   activeMotion?.dispose();
   activeMotion = null;
   replay = null;
@@ -490,7 +491,28 @@ async function playSolution() {
     console.error(error);
   }
 }
-$('play-solution').addEventListener('click',playSolution);
+function requestSolution() {
+  if (busy || replay) return;
+  const prompt = $('solution-confirm');
+  if (prompt.open) return;
+  // Revealing a key is irreversible for the player. Keep the board and
+  // selection unchanged until they explicitly confirm the separate action.
+  if (typeof prompt.showModal === 'function') {
+    prompt.showModal();
+    $('solution-cancel').focus({preventScroll:true});
+  } else if (window.confirm('Reveal the solution? This resets the board and plays the winning moves.')) {
+    playSolution();
+  }
+}
+$('play-solution').addEventListener('click',requestSolution);
+$('solution-cancel').addEventListener('click',()=> {
+  if ($('solution-confirm').open) $('solution-confirm').close();
+});
+$('solution-reveal').addEventListener('click',()=> {
+  if (!$('solution-confirm').open) return;
+  $('solution-confirm').close();
+  playSolution();
+});
 $('replay-pause').addEventListener('click',() => {
   if (!replay) return;
   replay.paused = !replay.paused;

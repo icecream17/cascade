@@ -26,7 +26,7 @@
   <p id="status" role="status"></p>
   <div class="actions">
     <button id="reset" type="button">Reset</button>
-    <button id="play-solution" type="button" aria-describedby="solution-note">Show solution</button>
+    <button id="play-solution" type="button" aria-describedby="solution-note" aria-haspopup="dialog">Show solution</button>
     <button id="replay-pause" type="button" hidden>Pause</button>
     <button id="replay-stop" type="button" hidden>Stop replay</button>
   </div>
@@ -35,6 +35,14 @@
   <div id="best" role="status"></div>
   </div>
 </main>
+<dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
+  <h2 id="solution-confirm-title">Reveal the solution?</h2>
+  <p id="solution-confirm-text">This starts over and plays the moves that solve the puzzle. It won’t earn a medal.</p>
+  <div class="actions">
+    <button id="solution-cancel" type="button" autofocus>Keep playing</button>
+    <button id="solution-reveal" type="button">Play solution</button>
+  </div>
+</dialog>
 <script>/* CASCADE_JS */</script>
 </body>
 </html>

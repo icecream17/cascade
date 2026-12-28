@@ -129,5 +129,164 @@
         22
       ]
     ]
+  },
+  {
+    "id": "test-8",
+    "revision": 1,
+    "title": "test level 8",
+    "width": 5,
+    "height": 5,
+    "seed": 15,
+    "shapes": [
+      "circle",
+      "square",
+      "heart",
+      "trapezoid"
+    ],
+    "targets": [
+      {
+        "cell": 4,
+        "hits": 3
+      },
+      {
+        "cell": 20,
+        "hits": 1,
+        "mode": "nearby"
+      },
+      {
+        "cell": 24,
+        "hits": 3
+      }
+    ],
+    "medals": {
+      "gold": 4,
+      "silver": 8,
+      "bronze": 12
+    },
+    "solution": [
+      [
+        10,
+        15
+      ],
+      [
+        13,
+        14
+      ],
+      [
+        19,
+        24
+      ],
+      [
+        8,
+        13
+      ]
+    ]
+  },
+  {
+    "id": "test-5",
+    "revision": 1,
+    "title": "test level 5",
+    "width": 6,
+    "height": 4,
+    "seed": 124,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "star"
+    ],
+    "targets": [],
+    "collections": [
+      {
+        "shape": "circle",
+        "count": 6,
+        "mode": "exact"
+      },
+      {
+        "shape": "square",
+        "count": 6,
+        "mode": "exact"
+      }
+    ],
+    "medals": {
+      "gold": 4,
+      "silver": 6,
+      "bronze": 10
+    },
+    "solution": [
+      [
+        2,
+        8
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        13,
+        14
+      ],
+      [
+        15,
+        21
+      ]
+    ]
+  },
+  {
+    "id": "test-10",
+    "revision": 2,
+    "title": "test level 10",
+    "width": 5,
+    "height": 5,
+    "seed": 270,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "heart"
+    ],
+    "targets": [
+      {
+        "cell": 20,
+        "hits": 1,
+        "mode": "nearby"
+      },
+      {
+        "cell": 24,
+        "hits": 1,
+        "mode": "nearby"
+      }
+    ],
+    "protectedCells": [
+      10,
+      14,
+      15,
+      19,
+      21,
+      23
+    ],
+    "medals": {
+      "gold": 4,
+      "silver": 6,
+      "bronze": 10
+    },
+    "solution": [
+      [
+        10,
+        11
+      ],
+      [
+        17,
+        18
+      ],
+      [
+        2,
+        7
+      ],
+      [
+        15,
+        16
+      ]
+    ]
   }
 ]
