@@ -710,6 +710,25 @@
       delivery: { start: 17, destination: 7 },
       medals: { gold: 5, silver: 8, bronze: 12 },
       solution: [[12, 13], [7, 12], [7, 12], [20, 21], [15, 16]]
+    },
+    {
+      // Deliberate spectacle level: a densely marked board, but only three
+      // shapes. The small palette makes hearts and heavy impacts cascade freely.
+      id: "test-18",
+      revision: 1,
+      title: "level 18",
+      width: 4,
+      height: 7,
+      seed: 156,
+      shapes: ["circle", "heart", "trapezoid"],
+      targets: [
+        ...[4, 5, 6, 7, 12, 13, 14, 15].map((cell) => ({ cell, hits: 1, mode: "nearby" })),
+        ...[8, 9, 10, 11, 24, 27].map((cell) => ({ cell, hits: 1 })),
+        ...[16, 17, 18, 19].map((cell) => ({ cell, hits: 2 })),
+        ...[20, 21, 22, 23, 25, 26].map((cell) => ({ cell, hits: 2, mode: "nearby" }))
+      ],
+      medals: { gold: 1, silver: 2, bronze: 6 },
+      solution: [[22, 23]]
     }
   ];
 
@@ -908,9 +927,10 @@
     const delta = to - from;
     return delta === 1 ? ["\u2192", "right"] : delta === -1 ? ["\u2190", "left"] : delta === level.width ? ["\u2193", "down"] : ["\u2191", "up"];
   }
+  var moveLabel = (count) => count + (count === 1 ? " move" : " moves");
   function bestLabel(config) {
     const best = progress.best(config);
-    return best === null ? "Not cleared" : capitalize(medalFor(config, best)) + " \xB7 " + best + " moves";
+    return best === null ? "Not cleared" : capitalize(medalFor(config, best)) + " \xB7 " + moveLabel(best);
   }
   function renderPicker() {
     const options = LEVELS.map((config) => {
@@ -928,7 +948,7 @@
       const card = element("div", "medal");
       card.dataset.medal = medal;
       card.dataset.earned = String(best !== null && best <= level.medals[medal]);
-      card.append(element("b", null, capitalize(medal)), element("span", null, "\u2264 " + level.medals[medal] + " moves"));
+      card.append(element("b", null, capitalize(medal)), element("span", null, "\u2264 " + moveLabel(level.medals[medal])));
       return card;
     }));
   }
@@ -1257,10 +1277,10 @@
       row.append(icon, copy);
       rules.push(row);
     }
-    if (config.targets.some((target) => target.hits > 1))
+    if (config.targets.some((target) => target.hits > 1 && target.mode !== "nearby"))
       addRule("layers", "Stacked layers", "Number = layers left. A clear removes at most one layer per wave.");
     if (config.targets.some((target) => target.mode === "nearby"))
-      addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble.");
+      addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble." + (config.targets.some((target) => target.mode === "nearby" && target.hits > 1) ? " Number = bubbles left; at most one per wave." : ""));
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
       addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
     if (hasFrost(config))
@@ -1362,7 +1382,7 @@
       const personalBest = progress.record(level, state.moves);
       renderPicker();
       renderMedals();
-      say(capitalize(medalFor(level, state.moves)) + "! Solved in " + state.moves + " moves." + (personalBest ? " New personal best." : ""));
+      say(capitalize(medalFor(level, state.moves)) + "! Solved in " + moveLabel(state.moves) + "." + (personalBest ? " New personal best." : ""));
     } else if (failed(state)) {
       const over = (level.collections ?? []).filter((_, i2) => state.collectionRemaining[i2] < 0).map((goal) => goal.shape + "s");
       const reasons = [];
@@ -1408,7 +1428,7 @@
       busy = false;
       renderReplayControls();
       draw();
-      say("Solution replay complete: " + moves + " moves. Reset to play it yourself.");
+      say("Solution replay complete: " + moveLabel(moves) + ". Reset to play it yourself.");
     } catch (error) {
       if (token !== turn) return;
       reset();

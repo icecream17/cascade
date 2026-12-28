@@ -1120,3 +1120,24 @@ test('a transient delivery before the track advances does not earn a win',()=>{
   assert.equal(track.after.delivery.cell,7);
   assert(!solved(result.state));
 });
+
+test('level 18 is a deliberately forgiving cascade spectacle without changing the rules',()=>{
+  const level=LEVELS.find(l=>l.id==='test-18'),game=createGame(level),initial=game.start();
+  assert.deepEqual(level.shapes,['circle','heart','trapezoid']);
+  assert.equal(initial.remaining.filter(n=>n>0).length,24);
+  assert.equal(level.targets.filter(t=>t.mode!=='nearby').reduce((n,t)=>n+t.hits,0),14);
+  assert.equal(level.targets.filter(t=>t.mode==='nearby').reduce((n,t)=>n+t.hits,0),20);
+  assert.deepEqual(level.medals,{gold:1,silver:2,bronze:6});
+  const outcomes=game.legalSwaps(initial).map(move=>({move,...game.step(initial,...move)}));
+  assert.equal(outcomes.length,14);
+  assert.equal(outcomes.filter(r=>solved(r.state)).length,13);
+  assert(outcomes.every(r=>!failed(r.state)));
+  const other=outcomes.find(r=>!solved(r.state));
+  assert(game.legalSwaps(other.state).some(move=>solved(game.step(other.state,...move,{recordWaves:false}).state)));
+  const result=game.step(initial,...level.solution[0]);
+  assert.equal(result.waveCount,8);
+  assert.equal(result.waves.filter(w=>w.kind==='impact').length,4);
+  assert.deepEqual(result.waves.map(w=>w.after.remaining.reduce((sum,n)=>sum+n,0)),[24,14,3,3,1,1,0,0]);
+  assert(solved(result.state));
+  assert.deepEqual(play(level,level.solution),result.state);
+});

@@ -141,4 +141,18 @@ export const LEVELS = [
     medals: {gold:5,silver:8,bronze:12},
     solution: [[12,13],[7,12],[7,12],[20,21],[15,16]],
   },
+  {
+    // Deliberate spectacle level: a densely marked board, but only three
+    // shapes. The small palette makes hearts and heavy impacts cascade freely.
+    id: 'test-18', revision: 1, title: 'level 18',
+    width: 4, height: 7, seed: 156, shapes: ['circle','heart','trapezoid'],
+    targets: [
+      ...[4,5,6,7,12,13,14,15].map(cell=>({cell,hits:1,mode:'nearby'})),
+      ...[8,9,10,11,24,27].map(cell=>({cell,hits:1})),
+      ...[16,17,18,19].map(cell=>({cell,hits:2})),
+      ...[20,21,22,23,25,26].map(cell=>({cell,hits:2,mode:'nearby'})),
+    ],
+    medals: {gold:1,silver:2,bronze:6},
+    solution: [[22,23]],
+  },
 ];

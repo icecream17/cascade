@@ -37,9 +37,10 @@ function trackDirection(from,to) {
   return delta===1 ? ['→','right'] : delta===-1 ? ['←','left'] :
     delta===level.width ? ['↓','down'] : ['↑','up'];
 }
+const moveLabel = count => count + (count === 1 ? ' move' : ' moves');
 function bestLabel(config) {
   const best = progress.best(config);
-  return best === null ? 'Not cleared' : capitalize(medalFor(config,best)) + ' · ' + best + ' moves';
+  return best === null ? 'Not cleared' : capitalize(medalFor(config,best)) + ' · ' + moveLabel(best);
 }
 function renderPicker() {
   const options = LEVELS.map(config => {
@@ -57,7 +58,7 @@ function renderMedals() {
     const card = element('div','medal');
     card.dataset.medal = medal;
     card.dataset.earned = String(best !== null && best <= level.medals[medal]);
-    card.append(element('b',null,capitalize(medal)),element('span',null,'≤ ' + level.medals[medal] + ' moves'));
+    card.append(element('b',null,capitalize(medal)),element('span',null,'≤ ' + moveLabel(level.medals[medal])));
     return card;
   }));
 }
@@ -389,10 +390,10 @@ function renderSpecialRules(config) {
     row.append(icon,copy);
     rules.push(row);
   }
-  if (config.targets.some(target => target.hits > 1))
+  if (config.targets.some(target => target.hits > 1 && target.mode !== 'nearby'))
     addRule('layers','Stacked layers','Number = layers left. A clear removes at most one layer per wave.');
   if (config.targets.some(target => target.mode === 'nearby'))
-    addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.');
+    addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.' + (config.targets.some(target => target.mode === 'nearby' && target.hits > 1) ? ' Number = bubbles left; at most one per wave.' : ''));
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
   if (hasFrost(config))
@@ -499,7 +500,7 @@ async function choose(i) {
     const personalBest = progress.record(level,state.moves);
     renderPicker();
     renderMedals();
-    say(capitalize(medalFor(level,state.moves)) + '! Solved in '+state.moves+' moves.' + (personalBest ? ' New personal best.' : ''));
+    say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : ''));
   } else if (failed(state)) {
     const over = (level.collections ?? []).filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
     const reasons = [];
@@ -547,7 +548,7 @@ async function playSolution() {
     busy = false;
     renderReplayControls();
     draw();
-    say('Solution replay complete: '+moves+' moves. Reset to play it yourself.');
+    say('Solution replay complete: '+moveLabel(moves)+'. Reset to play it yourself.');
   } catch (error) {
     if (token !== turn) return;
     reset();
