@@ -338,7 +338,14 @@ function renderSpecialRules(config) {
     row.dataset.rule = kind;
     const icon = element('span','rule-icon');
     icon.setAttribute('aria-hidden','true');
-    if (kind === 'heart' || kind === 'trapezoid') {
+    if (kind === 'square') {
+      // A miniature 2×2 diagram communicates the added geometry at a glance.
+      for (let i = 0; i < 4; i++) {
+        const square = element('span','shape');
+        square.dataset.kind = 'square';
+        icon.append(square);
+      }
+    } else if (kind === 'heart' || kind === 'trapezoid') {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
@@ -367,6 +374,8 @@ function renderSpecialRules(config) {
     addRule('trapezoid','Heavy trapezoid','After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.');
   if (config.shapes.includes('heart'))
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
+  if (config.squareBlocks)
+    addRule('square','Square','Still match 3+ in a row or column. A complete 2×2 block of squares also matches.');
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;

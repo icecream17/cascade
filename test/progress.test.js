@@ -53,8 +53,8 @@ test('former level 11 keeps its best when displayed as level 12, new opener star
   const progress=createProgress(storage,LEVELS);
   const opener=LEVELS.find(level=>level.id==='frost-intro');
   const former=LEVELS.find(level=>level.id==='test-11');
-  assert.equal(opener.title,'test level 11');
-  assert.equal(former.title,'test level 12');
+  assert.equal(opener.title,'level 11');
+  assert.equal(former.title,'level 12');
   assert.equal(former.id,'test-11');
   assert.equal(progress.best(opener),null);
   assert.equal(progress.best(former),4);
@@ -88,4 +88,30 @@ test('revised levels 5, 8 and 10 ignore old records while unchanged chapter leve
     assert(progress.record(level,level.medals.gold));
   }
   assert.deepEqual(selected.map(createProgress(storage,LEVELS).best),[3,4,4,4,4,4,4,5,4,4]);
+});
+
+
+test('recording a current best preserves plausible archived records without showing them as current',()=>{
+  const values=new Map([['cascade:best:v1',JSON.stringify({
+    'test-8@1':4,'test-10@1':3,'test-10@3':99,
+    'test-1@1':8,'future-puzzle@1':5,
+    'invalid-count@2':0,'missing-revision':2,'bad-revision@01':5,
+    'bad-count@3':2.5,'huge-revision@9007199254740992':6,
+  })]]);
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const level=LEVELS.find(l=>l.id==='test-8'),old={...level,revision:1,medals:{gold:4,silver:8,bronze:12}};
+  const progress=createProgress(storage,LEVELS);
+  assert.equal(progress.best(level),null);
+  assert.equal(progress.best(old),null);
+  assert.equal(progress.record(old,4),false,'archive revisions cannot be written before admission to catalog');
+  assert.equal(progress.best(LEVELS[9]),null,'out-of-range current record remains invalid');
+  assert(progress.record(level,4));
+  const saved=JSON.parse(values.get('cascade:best:v1'));
+  assert.deepEqual(saved,{'test-8@1':4,'test-10@1':3,'test-1@1':8,'future-puzzle@1':5,'test-8@2':4});
+  const reloaded=createProgress(storage,LEVELS);
+  assert.equal(reloaded.best(level),4);
+  assert.equal(reloaded.best(old),null);
+  // If a future archive admits the original version, its preserved best is
+  // visible independently and validated against the original medal limits.
+  assert.equal(createProgress(storage,[...LEVELS,old]).best(old),4);
 });

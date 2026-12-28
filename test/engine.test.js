@@ -972,3 +972,69 @@ test('level 15 prepares a heart diagonal that clears a still-trapped coated piec
   assert.deepEqual(r.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[11,0],[39,0],[212,1]]);
   assert.deepEqual(r.wins,[level.solution]);
 });
+
+test('square blocks are opt-in, require a complete 2×2, and merge intersecting matches',()=>{
+  const square='square', circle='circle', triangle='triangle', star='star';
+  const board=[square,square,circle,square,square,triangle,circle,triangle,star];
+  assert.deepEqual(matched({width:3,height:3},board),new Set());
+  assert.deepEqual(matched({width:3,height:3,squareBlocks:true},board),new Set([0,1,3,4]));
+  const incomplete=board.slice();incomplete[4]=star;
+  assert.deepEqual(matched({width:3,height:3,squareBlocks:true},incomplete),new Set());
+  // In a larger test fixture below we verify the exact union. Other shape
+  // blocks never cause a match by themselves.
+  assert.deepEqual(matched({width:3,height:3,squareBlocks:true},[
+    circle,circle,square,circle,circle,triangle,star,triangle,square]),new Set());
+  const overlapping=[square,square,triangle,square,square,circle,square,square,star];
+  assert.deepEqual(matched({width:3,height:3,squareBlocks:true},overlapping),new Set([0,1,3,4,6,7]));
+  // Swapping the center with the square beneath it completes a block
+  // AND a horizontal triple, simultaneously. The shared center counts once.
+  const level={...one,width:3,height:3,squareBlocks:true,solution:[[0,1],[1,2],[4,7]],
+    targets:[{cell:4,hits:3}],collections:[{shape:square,count:20}]};
+  const game=createGame(level);
+  const initial={...game.start(),board:[square,square,circle,square,circle,square,triangle,square,star]};
+  assert.deepEqual(matched(level,initial.board),new Set());
+  assert(game.legalSwaps(initial).some(move=>move[0]===4&&move[1]===7));
+  const {waves}=game.step(initial,4,7);
+  assert.deepEqual(waves[0].hits,new Set([0,1,3,4,5]));
+  assert.equal(waves[0].after.remaining[4],2);
+  assert.equal(waves[0].after.collectionRemaining[0],15);
+});
+
+test('square-block generation starts settled and does not change classic levels',()=>{
+  const level=LEVELS.find(l=>l.id==='test-16');
+  const off={...level,squareBlocks:false},enabled=createGame(level),disabled=createGame(off);
+  assert.deepEqual(enabled.start(),disabled.start());
+  for(let c=0;c<level.width;c++)for(let i=0;i<250;i++)assert.equal(enabled.refillAt(c,i),disabled.refillAt(c,i));
+  for (const [width,height] of [[4,5],[5,5],[5,6]]) for (let seed=0;seed<100;seed++) {
+    const sample={...level,width,height,seed,solution:Array.from({length:5},()=>[0,1])};
+    assert.equal(matched(sample,createGame(sample).start().board).size,0);
+  }
+  for (const invalid of [null,1,'true',{}]) assert.throws(()=>validateLevel({...level,squareBlocks:invalid}),/Invalid level geometry/);
+  assert.throws(()=>validateLevel({...level,shapes:['circle','triangle','star']}),/Invalid level geometry/);
+});
+
+test('level 16 uses two deliberately staged blocks, not one direct lucky match',()=>{
+  const level=LEVELS.find(l=>l.id==='test-16'),game=createGame(level),off={...level,squareBlocks:false};
+  const initial=game.start(), plain=createGame(off);
+  assert.deepEqual(initial,plain.start());
+  assert.equal(plain.step(initial,0,1),null);
+  assert(game.legalSwaps(initial).some(move=>move[0]===0&&move[1]===1));
+  const first=game.step(initial,...level.solution[0]);
+  assert.deepEqual(first.waves[0].hits,new Set([1,2,5,6]));
+  assert.equal(matched(off,first.waves[0].before.board).size,0);
+  assert.deepEqual(first.state.remaining,initial.remaining);
+  const second=game.step(first.state,...level.solution[1]);
+  assert.deepEqual(second.state.remaining,initial.remaining);
+  let state=second.state;
+  for(const move of level.solution.slice(2,-1))state=game.step(state,...move).state;
+  assert.equal(state.remaining[16],2);
+  const final=game.step(state,...level.solution.at(-1));
+  assert.deepEqual(final.waves[0].hits,new Set([12,13,16,17]));
+  assert.equal(matched(off,final.waves[0].before.board).size,0);
+  assert.deepEqual(final.waves.map(w=>w.after.remaining[16]),[1,0]);
+  assert(solved(final.state));
+  assert.deepEqual(search(level,5,{keepWins:100}).counts.map(c=>[c.nonwinning,c.winning]),
+    [[7,0],[11,0],[31,0],[93,0],[294,2]]);
+  assert.deepEqual(search(off,6,{keepWins:100}).counts.map(c=>c.winning),[0,0,0,0,0,8]);
+  assert.deepEqual(play(level,level.solution),final.state);
+});

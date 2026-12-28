@@ -4,21 +4,21 @@ import {CLASSIC_SHAPES} from './engine.js';
 
 export const LEVELS = [
   {
-    id: 'test-1', revision: 1, title: 'test level 1',
+    id: 'test-1', revision: 1, title: 'level 1',
     width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES],
     targets: [0,4,12,20,24].map(cell => ({cell,hits:1})),
     medals: {gold:3,silver:5,bronze:10},
     solution: [[16,21],[17,22],[12,13]],
   },
   {
-    id: 'test-2', revision: 1, title: 'test level 2',
+    id: 'test-2', revision: 1, title: 'level 2',
     width: 5, height: 5, seed: 25, shapes: [...CLASSIC_SHAPES],
     targets: [{cell:6,hits:1},{cell:12,hits:2},{cell:18,hits:1},{cell:24,hits:1}],
     medals: {gold:4,silver:6,bronze:10},
     solution: [[11,12],[16,17],[13,18],[17,22]],
   },
   {
-    id: 'test-3', revision: 1, title: 'test level 3',
+    id: 'test-3', revision: 1, title: 'level 3',
     width: 5, height: 5, seed: 67, shapes: [...CLASSIC_SHAPES],
     targets: [
       {cell:0,hits:1}, {cell:4,hits:1,mode:'nearby'},
@@ -29,14 +29,14 @@ export const LEVELS = [
     solution: [[2,3],[15,20],[10,11],[16,17],[17,22]],
   },
   {
-    id: 'test-4', revision: 2, title: 'test level 4',
+    id: 'test-4', revision: 2, title: 'level 4',
     width: 5, height: 5, seed: 46, shapes: ['circle','square','triangle','heart'],
     targets: [], collections: [{shape:'heart',count:18}],
     medals: {gold:3,silver:5,bronze:10},
     solution: [[10,15],[6,7],[6,11]],
   },
   {
-    id: 'test-5', revision: 2, title: 'test level 5',
+    id: 'test-5', revision: 2, title: 'level 5',
     width: 6, height: 4, seed: 3063, shapes: [...CLASSIC_SHAPES],
     targets: [], collections: [
       {shape:'circle',count:4,mode:'exact'},
@@ -46,7 +46,7 @@ export const LEVELS = [
     solution: [[0,1],[4,10],[10,11],[9,15]],
   },
   {
-    id: 'test-6', revision: 1, title: 'test level 6',
+    id: 'test-6', revision: 1, title: 'level 6',
     width: 5, height: 5, seed: 16, shapes: [...CLASSIC_SHAPES],
     targets: [0,4,24].map(cell => ({cell,hits:1})),
     protectedCells: [12],
@@ -54,28 +54,28 @@ export const LEVELS = [
     solution: [[5,10],[11,12],[1,2],[13,14]],
   },
   {
-    id: 'test-7', revision: 1, title: 'test level 7',
+    id: 'test-7', revision: 1, title: 'level 7',
     width: 4, height: 7, seed: 4, shapes: ['circle','square','triangle','trapezoid'],
     targets: [24,25,26,27].map(cell => ({cell,hits:2})),
     medals: {gold:4,silver:6,bronze:10},
     solution: [[14,18],[4,5],[21,25],[21,25]],
   },
   {
-    id: 'test-8', revision: 2, title: 'test level 8',
+    id: 'test-8', revision: 2, title: 'level 8',
     width: 4, height: 5, seed: 594, shapes: ['circle','square','triangle','heart','trapezoid'],
     targets: [{cell:3,hits:1},{cell:18,hits:2},{cell:16,hits:1,mode:'nearby'}],
     medals: {gold:4,silver:6,bronze:10},
     solution: [[14,18],[6,7],[13,14],[10,11]],
   },
   {
-    id: 'test-9', revision: 2, title: 'test level 9',
+    id: 'test-9', revision: 2, title: 'level 9',
     width: 5, height: 5, seed: 91, shapes: [...CLASSIC_SHAPES],
     targets: [], delivery: {start:2,destination:17},
     medals: {gold:4,silver:6,bronze:10},
     solution: [[13,14],[15,16],[6,11],[17,22]],
   },
   {
-    id: 'test-10', revision: 3, title: 'test level 10',
+    id: 'test-10', revision: 3, title: 'level 10',
     width: 5, height: 5, seed: 581, shapes: ['circle','square','triangle','heart'],
     targets: [0,4,20,24].map(cell=>({cell,hits:1,mode:'nearby'})),
     protectedCells: [6,18],
@@ -83,7 +83,7 @@ export const LEVELS = [
     solution: [[7,12],[7,8],[0,5],[8,9]],
   },
   {
-    id: 'frost-intro', revision: 2, title: 'test level 11',
+    id: 'frost-intro', revision: 2, title: 'level 11',
     width: 5, height: 5, seed: 4, shapes: [...CLASSIC_SHAPES],
     targets: [], frostedCells: [15,16,17,18,19,20,21,22,23,24],
     medals: {gold:5,silver:9,bronze:14},
@@ -92,7 +92,7 @@ export const LEVELS = [
   {
     // Formerly displayed as test level 11. Retain its stable ID, seed,
     // revision and medal thresholds so players keep their personal bests.
-    id: 'test-11', revision: 1, title: 'test level 12',
+    id: 'test-11', revision: 1, title: 'level 12',
     width: 5, height: 5, seed: 42, shapes: ['circle','square','triangle','trapezoid'],
     targets: [16,24].map(cell => ({cell,hits:1,mode:'nearby'})),
     delivery: {start:2,destination:23},
@@ -100,7 +100,7 @@ export const LEVELS = [
     solution: [[12,13],[9,14],[7,12],[22,23]],
   },
   {
-    id: 'test-13', revision: 1, title: 'test level 13',
+    id: 'test-13', revision: 1, title: 'level 13',
     width: 4, height: 4, seed: 4139, shapes: ['circle','square','triangle','trapezoid'],
     targets: [], collections: [
       {shape:'circle',count:1,mode:'exact'},
@@ -110,7 +110,7 @@ export const LEVELS = [
     solution: [[10,11],[6,7],[9,13],[8,12]],
   },
   {
-    id: 'test-14', revision: 1, title: 'test level 14',
+    id: 'test-14', revision: 1, title: 'level 14',
     width: 4, height: 5, seed: 529, shapes: [...CLASSIC_SHAPES],
     targets: [], frostedCells: [2,3,6,7],
     frostedRefills: [{col:2,index:0},{col:3,index:0}],
@@ -118,10 +118,18 @@ export const LEVELS = [
     solution: [[8,9],[11,15],[18,19],[14,15]],
   },
   {
-    id: 'test-15', revision: 1, title: 'test level 15',
+    id: 'test-15', revision: 1, title: 'level 15',
     width: 4, height: 5, seed: 773, shapes: ['circle','square','triangle','heart'],
     targets: [], frostedCells: [5,6,7,9,10,11,13,14,15],
     medals: {gold:4,silver:8,bronze:12},
     solution: [[8,9],[13,14],[13,14],[8,9]],
+  },
+  {
+    id: 'test-16', revision: 1, title: 'level 16',
+    width: 4, height: 5, seed: 531, shapes: [...CLASSIC_SHAPES], squareBlocks: true,
+    targets: [{cell:3,hits:1},{cell:16,hits:2}],
+    protectedCells: [10],
+    medals: {gold:5,silver:8,bronze:12},
+    solution: [[0,1],[5,6],[2,6],[13,17],[8,12]],
   },
 ];

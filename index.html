@@ -80,6 +80,8 @@
   .rule-heading{font-size:13px;margin:0;color:var(--selection)}
   .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
+  .rule-row[data-rule="square"] .rule-icon{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
+  .rule-row[data-rule="square"] .rule-icon .shape{width:100%}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -209,9 +211,9 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, medals, solution } = level2;
     const integer = Number.isSafeInteger;
-    if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape))) {
+    if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
     }
     if (!Array.isArray(targets) || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
@@ -250,10 +252,16 @@
     const { width } = level2;
     return [cell - width, cell - 1, cell + 1, cell + width].some((i) => adjacent(level2, cell, i) && hits.has(i));
   }
-  function matched({ width, height }, board) {
+  function matched({ width, height, squareBlocks = false }, board) {
     const hits = /* @__PURE__ */ new Set();
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const i = y * width + x, shape = board[i];
+      if (squareBlocks && shape === "square" && x + 1 < width && y + 1 < height && board[i + 1] === shape && board[i + width] === shape && board[i + width + 1] === shape) {
+        hits.add(i);
+        hits.add(i + 1);
+        hits.add(i + width);
+        hits.add(i + width + 1);
+      }
       for (const [dx, dy] of directionsFor(shape)) {
         if (!inBounds(x + 2 * dx, y + 2 * dy, width, height)) continue;
         const delta = dx + dy * width;
@@ -290,7 +298,7 @@
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [] } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false } = level2;
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
     const hasHeavy = shapes.includes("trapezoid");
     const hasFrost2 = Boolean(frostedCells.length || frostedRefills.length);
@@ -300,7 +308,7 @@
     const r = rng(seed), board = [];
     for (let i = 0; i < width * height; i++) {
       const x = i % width, y = Math.floor(i / width);
-      const allowed = shapes.filter((shape) => !directionsFor(shape).some(([dx, dy]) => {
+      const allowed = shapes.filter((shape) => !(squareBlocks && shape === "square" && x > 0 && y > 0 && board[i - 1] === shape && board[i - width] === shape && board[i - width - 1] === shape) && !directionsFor(shape).some(([dx, dy]) => {
         const delta = dx + dy * width;
         return inBounds(x - 2 * dx, y - 2 * dy, width, height) && board[i - delta] === shape && board[i - 2 * delta] === shape;
       }));
@@ -446,7 +454,7 @@
     {
       id: "test-1",
       revision: 1,
-      title: "test level 1",
+      title: "level 1",
       width: 5,
       height: 5,
       seed: 9,
@@ -458,7 +466,7 @@
     {
       id: "test-2",
       revision: 1,
-      title: "test level 2",
+      title: "level 2",
       width: 5,
       height: 5,
       seed: 25,
@@ -470,7 +478,7 @@
     {
       id: "test-3",
       revision: 1,
-      title: "test level 3",
+      title: "level 3",
       width: 5,
       height: 5,
       seed: 67,
@@ -488,7 +496,7 @@
     {
       id: "test-4",
       revision: 2,
-      title: "test level 4",
+      title: "level 4",
       width: 5,
       height: 5,
       seed: 46,
@@ -501,7 +509,7 @@
     {
       id: "test-5",
       revision: 2,
-      title: "test level 5",
+      title: "level 5",
       width: 6,
       height: 4,
       seed: 3063,
@@ -517,7 +525,7 @@
     {
       id: "test-6",
       revision: 1,
-      title: "test level 6",
+      title: "level 6",
       width: 5,
       height: 5,
       seed: 16,
@@ -530,7 +538,7 @@
     {
       id: "test-7",
       revision: 1,
-      title: "test level 7",
+      title: "level 7",
       width: 4,
       height: 7,
       seed: 4,
@@ -542,7 +550,7 @@
     {
       id: "test-8",
       revision: 2,
-      title: "test level 8",
+      title: "level 8",
       width: 4,
       height: 5,
       seed: 594,
@@ -554,7 +562,7 @@
     {
       id: "test-9",
       revision: 2,
-      title: "test level 9",
+      title: "level 9",
       width: 5,
       height: 5,
       seed: 91,
@@ -567,7 +575,7 @@
     {
       id: "test-10",
       revision: 3,
-      title: "test level 10",
+      title: "level 10",
       width: 5,
       height: 5,
       seed: 581,
@@ -580,7 +588,7 @@
     {
       id: "frost-intro",
       revision: 2,
-      title: "test level 11",
+      title: "level 11",
       width: 5,
       height: 5,
       seed: 4,
@@ -595,7 +603,7 @@
       // revision and medal thresholds so players keep their personal bests.
       id: "test-11",
       revision: 1,
-      title: "test level 12",
+      title: "level 12",
       width: 5,
       height: 5,
       seed: 42,
@@ -608,7 +616,7 @@
     {
       id: "test-13",
       revision: 1,
-      title: "test level 13",
+      title: "level 13",
       width: 4,
       height: 4,
       seed: 4139,
@@ -624,7 +632,7 @@
     {
       id: "test-14",
       revision: 1,
-      title: "test level 14",
+      title: "level 14",
       width: 4,
       height: 5,
       seed: 529,
@@ -638,7 +646,7 @@
     {
       id: "test-15",
       revision: 1,
-      title: "test level 15",
+      title: "level 15",
       width: 4,
       height: 5,
       seed: 773,
@@ -647,6 +655,20 @@
       frostedCells: [5, 6, 7, 9, 10, 11, 13, 14, 15],
       medals: { gold: 4, silver: 8, bronze: 12 },
       solution: [[8, 9], [13, 14], [13, 14], [8, 9]]
+    },
+    {
+      id: "test-16",
+      revision: 1,
+      title: "level 16",
+      width: 4,
+      height: 5,
+      seed: 531,
+      shapes: [...CLASSIC_SHAPES],
+      squareBlocks: true,
+      targets: [{ cell: 3, hits: 1 }, { cell: 16, hits: 2 }],
+      protectedCells: [10],
+      medals: { gold: 5, silver: 8, bronze: 12 },
+      solution: [[0, 1], [5, 6], [2, 6], [13, 17], [8, 12]]
     }
   ];
 
@@ -654,21 +676,28 @@
   var KEY = "cascade:best:v1";
   var keyFor = (level2) => level2.id + "@" + level2.revision;
   function createProgress(storage2, levels) {
+    const current = new Map(levels.map((level2) => [keyFor(level2), level2]));
     const records = /* @__PURE__ */ new Map();
     try {
       const saved = JSON.parse(storage2?.getItem(KEY) ?? "{}");
-      for (const level2 of levels) {
-        const moves = saved?.[keyFor(level2)];
-        if (Number.isInteger(moves) && moves > 0 && medalFor(level2, moves)) records.set(keyFor(level2), moves);
+      for (const [key, moves] of Object.entries(saved ?? {})) {
+        if (!Number.isSafeInteger(moves) || moves < 1) continue;
+        const level2 = current.get(key);
+        const revision = /^.+@([1-9][0-9]*)$/.exec(key);
+        if (level2 ? medalFor(level2, moves) : revision && Number.isSafeInteger(Number(revision[1]))) {
+          records.set(key, moves);
+        }
       }
     } catch {
     }
     function best(level2) {
-      return records.get(keyFor(level2)) ?? null;
+      const key = keyFor(level2);
+      return current.has(key) ? records.get(key) ?? null : null;
     }
     function record(level2, moves) {
-      if (!Number.isInteger(moves) || moves < 1 || !medalFor(level2, moves) || best(level2) !== null && best(level2) <= moves) return false;
-      records.set(keyFor(level2), moves);
+      const key = keyFor(level2), config = current.get(key);
+      if (!config || !Number.isSafeInteger(moves) || moves < 1 || !medalFor(config, moves) || best(config) !== null && best(config) <= moves) return false;
+      records.set(key, moves);
       try {
         storage2?.setItem(KEY, JSON.stringify(Object.fromEntries(records)));
       } catch {
@@ -1131,7 +1160,13 @@
       row.dataset.rule = kind;
       const icon = element("span", "rule-icon");
       icon.setAttribute("aria-hidden", "true");
-      if (kind === "heart" || kind === "trapezoid") {
+      if (kind === "square") {
+        for (let i = 0; i < 4; i++) {
+          const square = element("span", "shape");
+          square.dataset.kind = "square";
+          icon.append(square);
+        }
+      } else if (kind === "heart" || kind === "trapezoid") {
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
@@ -1160,6 +1195,8 @@
       addRule("trapezoid", "Heavy trapezoid", "After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.");
     if (config.shapes.includes("heart"))
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
+    if (config.squareBlocks)
+      addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;

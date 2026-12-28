@@ -73,6 +73,8 @@
   .rule-heading{font-size:13px;margin:0;color:var(--selection)}
   .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
+  .rule-row[data-rule="square"] .rule-icon{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
+  .rule-row[data-rule="square"] .rule-icon .shape{width:100%}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}

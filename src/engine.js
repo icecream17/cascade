@@ -16,13 +16,14 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
       !integer(seed) || seed < 0 || seed > 0xffffffff ||
       !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length ||
-      shapes.some(shape => !SHAPES.includes(shape))) {
+      shapes.some(shape => !SHAPES.includes(shape)) || typeof squareBlocks !== 'boolean' ||
+      (squareBlocks && !shapes.includes('square'))) {
     throw new Error('Invalid level geometry, seed or palette: ' + id);
   }
   if (!Array.isArray(targets) ||
@@ -91,10 +92,16 @@ export function targetHit(level, {cell, mode = 'exact'}, hits) {
 }
 
 // Union overlapping runs before falling. A cell can take only one hit per wave.
-export function matched({width,height}, board) {
+export function matched({width,height,squareBlocks = false}, board) {
   const hits = new Set();
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x, shape = board[i];
+    // Square blocks use the same simultaneous union as rows and columns.
+    // Overlapping 2×2 blocks or straight runs clear each piece once.
+    if (squareBlocks && shape === 'square' && x+1 < width && y+1 < height &&
+      board[i+1] === shape && board[i+width] === shape && board[i+width+1] === shape) {
+      hits.add(i); hits.add(i+1); hits.add(i+width); hits.add(i+width+1);
+    }
     for (const [dx,dy] of directionsFor(shape)) {
       if (!inBounds(x+2*dx,y+2*dy,width,height)) continue;
       const delta = dx + dy*width;
@@ -132,7 +139,7 @@ function snapshot(board, used, remaining, collectionRemaining, moves, breachedCe
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = []} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false} = level;
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const hasHeavy = shapes.includes('trapezoid');
   const hasFrost = Boolean(frostedCells.length || frostedRefills.length);
@@ -142,7 +149,8 @@ export function createGame(level) {
   const r = rng(seed), board = [];
   for (let i = 0; i < width * height; i++) {
     const x = i % width, y = Math.floor(i / width);
-    const allowed = shapes.filter(shape => !directionsFor(shape).some(([dx,dy]) => {
+    const allowed = shapes.filter(shape => !(squareBlocks && shape === 'square' && x > 0 && y > 0 &&
+      board[i-1] === shape && board[i-width] === shape && board[i-width-1] === shape) && !directionsFor(shape).some(([dx,dy]) => {
       const delta = dx + dy*width;
       return inBounds(x-2*dx,y-2*dy,width,height) &&
         board[i-delta] === shape && board[i-2*delta] === shape;
