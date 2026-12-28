@@ -298,6 +298,41 @@ Show the upcoming column queues above the board; the nearest item is the next to
 
 A level may select finite `frostedRefills: [{col:2,index:0}, ...]` in addition to `frostedCells`. Columns and absolute within-column refill indices are zero-based. Do not change the shape RNG or consume a random draw to determine coating. The `used` counters identify which entries have already entered. Pending frosting is a separate count in the state only for levels using the feature; `solved` checks both pending and on-board coatings. Each wave conserves their sum except for coats actually cleared in that wave. An arriving coat can participate in a later cascade in the same move. The queue frost badge is a distinct wrapper around the shape, since a clipped triangle/star would otherwise cut off a snowflake. Animation uses the recorded after-snapshot for new refills, including their frost badge. Other levels retain their exact old states and queue layout.
 
+## Choosing features: a practical design filter
+
+The point is not to maximize the number of mechanics or to increase the average move count. A feature is valuable when it gives the player a new way to reason about or manipulate the board. Novelty is relative to what Cascade already does. For example, hearts change the geometry of a match, trapezoids change the consequences of falling, frost changes which deliberate moves are available, cargo adds a moving-object objective, and tracks add a second, deterministic source of motion. These are different kinds of leverage, not just stronger clears.
+
+Keep a lightweight map of the design space rather than a rigid feature schedule:
+
+| Axis | Examples already in Cascade | Interesting unexplored direction |
+| --- | --- | --- |
+| Match geometry | Lines, heart diagonals, square blocks | Wraparound, paths, intermediate-motion matches |
+| Motion/topology | Falling, one loop track, cargo | Empty bays, portals, inverse gravity |
+| Material and state | Heavy pieces, frost, stationary layers/bubbles | Water, buoyancy, phase changes, breakable edges |
+| Objectives and constraints | Layers, collections, cargo, protection | Conservation, forbidden arrivals, balance, symmetry |
+| Time and agency | Cascades, one track advance per move | Delayed effects, alternating flow, opposing/helper moves |
+| Sources and scarcity | Fixed visible refill queues | Non-refilling spaces, finite supplies, multiple source directions |
+
+When selecting a feature, ask five questions (strong / plausible / weak is enough; don't invent precision by assigning numerical weights):
+
+1. **New leverage:** What can the player now intentionally accomplish that was not feasible before? State it as a verb (route, suspend, conserve, redirect, transform), not merely a new object name.
+2. **Readability:** Can the player recognize the relevant pieces/terrain and predict the important consequence before swapping? Can the rule fit in a short explanation or diagram? The player need not predict every cascade, but choices should be attributable to visible information. Rule complexity should buy interesting decisions, not memorization.
+3. **Puzzle yield:** Sketch at least three substantially different uses before committing to a large new family: a clear introduction, an interaction with an existing mechanic, and a scenario where the same power creates a constraint or hazard. They need not all be implemented. Sometimes a small isolated rule deserves one level without becoming a family.
+4. **Distinctiveness and role:** Does this produce a memorable insight, a different mental model, or an intentionally delightful spectacle? Compare it with the closest existing feature. A beautiful puzzle using established mechanics beats a mediocre demo of an original rule. An occasional breather (level 18) can deliberately prioritize spectacle over choice.
+5. **Cost and composability:** Can the rules remain deterministic, the queue/state remain legible, the engine and animation share one authoritative event order, and the feature be opt-in without altering existing levels? Reject or simplify an idea that needs invisible exceptions, uncontrolled loops, or many special-case interactions before it makes a compelling puzzle.
+
+Use the first two as gates (except a clearly deliberate spectacle). Prototype and playtest the strongest candidate cheaply, then check its actual role: for a puzzle, compare alternative openings and ablate the proposed mechanic on the same board and stream when feasible. For a spectacle, measure how reliably the desired experience happens. Do not mistake low gold frequency for quality. If a feature does not deliver its intended experience, improve the puzzle, simplify the feature, or put it back in the idea bank. Prefer opening genuinely underserved axes over repeatedly tweaking one axis, but resist forced novelty every level. After a substantial new rule, a combination level may reveal its depth better than a second immediate invention.
+
+### Empty column / dry bay (Steven's idea, not implemented)
+
+A column begins empty and has no normal refill source; a moving track can carry pieces into it. The novelty is not another track shape but a change from a perpetually full rectangle to meaningful empty space. A dry bay could accumulate a scarce set of pieces instead of replacing them, or a cargo piece could take a route that normal gravity/refill cannot provide. A later puzzle could require making a match spanning the boundary, keeping a bay empty, or delivering something into it while avoiding filling it with other pieces.
+
+A first prototype should select no-refill columns explicitly, display the closed source (not a misleading empty queue), and represent genuine empty positions separately from shapes and blocked terrain. Match detection must not match holes, and no RNG is consumed for a disabled source. Decide whether falling is permitted within the dry column or whether a track itself supports its contents; both possibilities create different puzzles. Start with normal gravity inside a dry bay, tracks carrying physical pieces and empty slots as one simultaneous permutation, deterministic settling, and no manual swap into a hole unless there is a compelling separate rule. Specify the exact order of settling, matches, refills, and impact phases before implementing; the track still advances only once per valid move. A piece entering a bay can leave behind a gap in a live column which then refills. Draw paths and holes distinctly, and verify that empty cells are not accidentally converted to ordinary refill cells or counted as matching pieces. The dry bay is a promising next movement-family experiment, but make a meaningful transport/scarcity puzzle before committing the generalized topology.
+
+### Player settings (Steven's idea, not implemented)
+
+Add a small settings dialog or page when preferences begin to accumulate; do not make it a game mode. Start with independent regular-move and solution-replay animation speed choices (e.g. slow, normal, fast, instant). The replay default should remain slower and inspectable; the regular default should retain its current feel. Persist values locally, separate from level records. Respect the system reduced-motion preference by default; the speeds can scale readable static phases as well as actual motion, and an explicit reduced-motion option can override animation style if wanted. Speed controls should affect presentation alone: the same moves, wave snapshots, refill consumption, final board and medals result at every speed. Instant should still settle the whole cascade, not skip physics. Pause/resume, reset, switch level and replay cancellation must work at all speeds. Avoid adding settings for their own sake; one small gear dialog is sufficient before a full settings page is warranted.
+
 ## Creativity prompts
 
 Use these as idea-generating lenses rather than a roadmap of features. Try pairing a topic with a familiar rule: what changes if the objective, geometry, material, or timing changes?
