@@ -947,3 +947,28 @@ test('a queue-only frost objective can clear an arrival later in the same move',
   assert.deepEqual(game.start(),start);
   assert.throws(()=>validateLevel({...level,frostedRefills:[]}),/Invalid level collection goals/);
 });
+
+test('level 15 prepares a heart diagonal that clears a still-trapped coated piece',()=>{
+  const level=LEVELS.find(l=>l.id==='test-15'),game=createGame(level);
+  const initial=game.start();
+  assert.equal(initial.board[11],'heart');
+  assert(!frostExposed(level,new Set(initial.frostedCells),11));
+  assert.equal(game.step(initial,11,15),null);
+  const first=game.step(initial,...level.solution[0]);
+  assert.equal(first.state.frostedCells.length,7);
+  assert(!frostExposed(level,new Set(first.state.frostedCells),11));
+  const second=game.step(first.state,...level.solution[1]);
+  assert.deepEqual(second.waves[0].hits,new Set([11,14,17]));
+  assert([...second.waves[0].hits].every(i=>second.waves[0].before.board[i]==='heart'));
+  assert(!level.solution[1].includes(11),'the trapped heart never has to be swapped');
+  assert.equal(second.state.frostedCells.length,4);
+  const third=game.step(second.state,...level.solution[2]);
+  assert.equal(third.state.frostedCells.length,3);
+  const last=game.step(third.state,...level.solution[3]);
+  assert(solved(last.state));
+  assert.deepEqual([first,second,third,last].map(r=>r.waveCount),[1,2,1,2]);
+  assert.deepEqual(play(level,level.solution),last.state);
+  const r=search(level,4,{keepWins:100});
+  assert.deepEqual(r.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[11,0],[39,0],[212,1]]);
+  assert.deepEqual(r.wins,[level.solution]);
+});

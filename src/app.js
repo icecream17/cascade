@@ -356,7 +356,7 @@ function renderSpecialRules(config) {
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
   if (hasFrost(config))
-    addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.');
+    addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.');
   if (config.frostedRefills?.length)
     addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and clear them too.');
   if (config.delivery)
@@ -370,7 +370,7 @@ function renderSpecialRules(config) {
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(rules.length >= 3 || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+  document.querySelector('main').dataset.complex = String(rules.length >= 3 || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
 }
 
 function selectLevel(id) {

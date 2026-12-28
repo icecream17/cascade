@@ -634,6 +634,19 @@
       frostedRefills: [{ col: 2, index: 0 }, { col: 3, index: 0 }],
       medals: { gold: 4, silver: 8, bronze: 12 },
       solution: [[8, 9], [11, 15], [18, 19], [14, 15]]
+    },
+    {
+      id: "test-15",
+      revision: 1,
+      title: "test level 15",
+      width: 4,
+      height: 5,
+      seed: 773,
+      shapes: ["circle", "square", "triangle", "heart"],
+      targets: [],
+      frostedCells: [5, 6, 7, 9, 10, 11, 13, 14, 15],
+      medals: { gold: 4, silver: 8, bronze: 12 },
+      solution: [[8, 9], [13, 14], [13, 14], [8, 9]]
     }
   ];
 
@@ -1136,7 +1149,7 @@
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
       addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
     if (hasFrost(config))
-      addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls; clearing it removes the frost.");
+      addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.");
     if (config.frostedRefills?.length)
       addRule("frost", "Frozen refills", "\u2745 marked refills enter already coated. Bring them onto the board and clear them too.");
     if (config.delivery)
@@ -1150,7 +1163,7 @@
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
-    document.querySelector("main").dataset.complex = String(rules.length >= 3 || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+    document.querySelector("main").dataset.complex = String(rules.length >= 3 || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];

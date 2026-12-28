@@ -117,4 +117,11 @@ export const LEVELS = [
     medals: {gold:4,silver:8,bronze:12},
     solution: [[8,9],[11,15],[18,19],[14,15]],
   },
+  {
+    id: 'test-15', revision: 1, title: 'test level 15',
+    width: 4, height: 5, seed: 773, shapes: ['circle','square','triangle','heart'],
+    targets: [], frostedCells: [5,6,7,9,10,11,13,14,15],
+    medals: {gold:4,silver:8,bronze:12},
+    solution: [[8,9],[13,14],[13,14],[8,9]],
+  },
 ];
