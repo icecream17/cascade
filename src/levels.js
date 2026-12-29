@@ -193,4 +193,13 @@ export const LEVELS = [
     medals: {gold:4,silver:7,bronze:12},
     solution: [[2,7],[9,14],[12,13],[12,17]],
   },
+  {
+    // Feed via quiet preparation and direct local transport.
+    id: 'test-23', revision: 1, title: 'level 23',
+    width: 4, height: 5, seed: 50, shapes: [...CLASSIC_SHAPES],
+    targets: [], freeSwapCells: [13],
+    wishwell: {cell:14,wishes:[{shape:'square',count:2},{shape:'star',count:1}]},
+    medals: {gold:3,silver:5,bronze:9},
+    solution: [[9,13],[13,14],[12,16]],
+  },
 ];

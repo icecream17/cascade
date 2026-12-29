@@ -1368,3 +1368,34 @@ test('level 22 requires deliberate diverse offerings and resolves matches after 
   assert.deepEqual(r.counts.map(c=>c.winning),[0,0,0,2,269]);
   assert.equal(new Set(r.wins.map(p=>p[0].join())).size,7);
 });
+
+test('level 23 makes a quiet pad move both an offering and a preparation',()=>{
+  const level=LEVELS.find(l=>l.id==='test-23'),game=createGame(level),initial=game.start();
+  const first=game.step(initial,...level.solution[0]);
+  assert(first.swapState);
+  assert.deepEqual(first.waves.map(w=>w.kind),['well']);
+  assert.equal(first.waves[0].offered,'square');
+  assert.equal(first.state.board[13],'star');
+  assert.deepEqual(first.state.wellRemaining,[1,1]);
+  assert(!level.solution[0].includes(level.wishwell.cell),'quiet setup need not swap the well');
+  const second=game.step(first.state,...level.solution[1]);
+  assert(second.swapState);
+  assert.deepEqual(second.waves.map(w=>w.kind),['well']);
+  assert.equal(second.waves[0].offered,'star');
+  assert.deepEqual(second.state.wellRemaining,[1,0]);
+  const final=game.step(second.state,...level.solution[2]);
+  assert.equal(final.swapState,undefined);
+  assert.deepEqual(final.waves.map(w=>w.kind??'match'),['match','well']);
+  assert.equal(final.waves[1].offered,'square');
+  assert(solved(final.state));
+  assert.deepEqual(play(level,level.solution),final.state);
+  const off={...level,freeSwapCells:[]},plain=createGame(off);
+  assert.deepEqual(plain.start(),initial);
+  for(let c=0;c<level.width;c++)for(let i=0;i<250;i++)assert.equal(plain.refillAt(c,i),game.refillAt(c,i));
+  assert.deepEqual(search(off,4,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,151]);
+  const exact=search(level,4,{keepWins:1000});
+  assert.deepEqual(exact.counts.map(c=>c.winning),[0,0,4,386]);
+  const gold=exact.wins.filter(path=>path.length===3);
+  assert(gold.every(path=>path[0].join()==='9,13'));
+  assert.equal(new Set(exact.wins.map(path=>path[0].join())).size,9);
+});
