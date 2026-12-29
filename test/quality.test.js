@@ -5,7 +5,7 @@ import {LEVELS} from '../src/levels.js';
 import {measureQuality} from '../tools/quality.js';
 
 test('quality diagnostics distinguish a difficult-to-forecast gold from a tightly staged route',()=>{
-  const retired=JSON.parse(readFileSync(new URL('./retired-levels.json',import.meta.url),'utf8'));
+  const retired=JSON.parse(readFileSync(new URL('../src/retired-levels.json',import.meta.url),'utf8'));
   const eight=measureQuality(retired.find(l=>l.id==='test-8'&&l.revision===1));
   assert.deepEqual([eight.opening,eight.goldOpening,eight.goldPlusOneOpening,eight.goldRoutes],[8,6,8,17]);
   assert.equal(eight.minGoldPeakWaves,8);

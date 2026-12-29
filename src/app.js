@@ -1,5 +1,6 @@
 import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed} from './engine.js';
 import {LEVELS} from './levels.js';
+import {ARCHIVE,ALL_LEVELS,selectionKey,chapterGroups,mechanicTags} from './catalog.js';
 import {createProgress} from './progress.js';
 import {playReplayBatch} from './replay-motion.js';
 import {hasWater,isUnderwater,refillSource,settlingTracks} from './geometry.js';
@@ -10,13 +11,13 @@ const capitalize = str => str[0].toUpperCase() + str.slice(1);
 const PREVIEW = 9;
 let storage;
 try { storage = window.localStorage; } catch {}
-const progress = createProgress(storage, LEVELS);
+const progress = createProgress(storage, ALL_LEVELS);
 
 const ids = new Set();
-for (const config of LEVELS) {
+for (const config of ALL_LEVELS) {
   validateLevel(config);
-  if (ids.has(config.id)) throw new Error('Duplicate level id: ' + config.id);
-  ids.add(config.id);
+  if (ids.has(selectionKey(config))) throw new Error('Duplicate level key: ' + selectionKey(config));
+  ids.add(selectionKey(config));
 }
 
 let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest, freeSwapSet, wellNodes;
@@ -44,14 +45,55 @@ function bestLabel(config) {
   return best === null ? 'Not cleared' : capitalize(medalFor(config,best)) + ' · ' + moveLabel(best);
 }
 function renderPicker() {
-  const options = LEVELS.map(config => {
-    const option = element('option',null,config.title + ' — ' + bestLabel(config));
-    option.value = config.id;
-    return option;
-  });
-  $('level-select').replaceChildren(...options);
-  $('level-select').value = level.id;
+  const groups = [...chapterGroups(),{title:'Earlier versions',levels:ARCHIVE}];
+  $('level-select').replaceChildren(...groups.map(({title,levels})=>{
+    const group=element('optgroup');group.label=title;
+    for(const config of levels){
+      const option=element('option',null,config.title+' — '+bestLabel(config));
+      option.value=selectionKey(config);group.append(option);
+    }
+    return group;
+  }));
+  $('level-select').value = selectionKey(level);
   $('best').textContent = 'Personal best: ' + bestLabel(level);
+}
+function renderCatalog(groupIndex) {
+  const groups=[...chapterGroups(),{title:'Earlier versions',levels:ARCHIVE}];
+  const current=groups.findIndex(group=>group.levels.includes(level));
+  const index=groupIndex??Math.max(0,current);
+  $('catalog-chapters').replaceChildren(...groups.map((group,i)=>{
+    const button=element('button','catalog-tab',group.title);
+    button.type='button';button.setAttribute('aria-pressed',String(i===index));
+    button.addEventListener('click',()=>{renderCatalog(i);$('catalog-chapters').children[i].focus();});
+    return button;
+  }));
+  const group=groups[index],archive=index===groups.length-1;
+  const heading=element('h3',null,group.title);
+  const cleared=group.levels.filter(config=>progress.best(config)!==null).length;
+  const gold=group.levels.filter(config=>medalFor(config,progress.best(config))==='gold').length;
+  const summary=element('p','sub',archive?'Retired designs; medals are kept separately.':
+    cleared+' / '+group.levels.length+' cleared · '+gold+' gold');
+  const grid=element('div','catalog-grid');
+  for(const config of group.levels){
+    const card=element('button','level-card');card.type='button';
+    const best=progress.best(config),medal=medalFor(config,best);
+    card.dataset.medal=medal??'none';
+    card.setAttribute('aria-current',String(config===level));
+    card.append(element('strong',null,capitalize(config.title)),element('span','card-tags',mechanicTags(config).join(' · ')),
+      element('span','card-best',bestLabel(config)));
+    card.addEventListener('click',()=>{
+      $('level-catalog').close();
+      if(config!==level)selectLevel(selectionKey(config));
+      $('levels-open').focus({preventScroll:true});
+    });
+    grid.append(card);
+  }
+  $('catalog-content').replaceChildren(heading,summary,grid);
+}
+function openCatalog(){
+  renderCatalog();
+  $('level-catalog').showModal();
+  $('levels-close').focus();
 }
 function renderMedals() {
   const best = progress.best(level);
@@ -131,6 +173,11 @@ function makeBoard() {
       const ring=element('span','well-ring'),badge=element('span','well-badge','✧');
       ring.setAttribute('aria-hidden','true');badge.setAttribute('aria-hidden','true');
       button.append(ring,badge);
+    }
+    if (level.warmCells?.includes(i)) {
+      button.classList.add('warm-cell');
+      const badge=element('span','warm-badge','☼');
+      badge.setAttribute('aria-hidden','true');button.append(badge);
     }
     if (level.delivery?.destination === i) {
       const flag = element('span','destination-flag','⚑');
@@ -218,6 +265,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       (trackDest.has(i) ? ', track moves '+trackDirection(i,trackDest.get(i))[1] : '')+
       (freeSwapSet.has(i) ? ', swap pad: match not required' : '')+
       (level.wishwell?.cell === i ? ', Wishwell: eats one piece per move' : '')+
+      (level.warmCells?.includes(i) ? ', warm tile: thaws a piece resting here after a move' : '')+
       (hasWater(level) ? isUnderwater(level,i) ? ', underwater: floats up' : ', air: falls down' : '')+
       (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
@@ -389,6 +437,18 @@ async function animateWaves(result,token,replayMode = false) {
   let cascade = 0;
   for (const wave of result.waves) {
     const prefix = replayMode ? 'Solution move '+replay.move+'/'+replay.total+' · ' : '';
+    if (wave.kind === 'thaw') {
+      say(prefix+'Warmth melts the frost.');
+      draw(wave.before);
+      if (replayUsesMotion()) {
+        if (!await replayMotion(token,{kind:'thaw',duration:600,
+          entries:wave.thawed.map(to=>({to,...pieceAt(wave.before,to)})),
+          hidden:wave.thawed},replayMode)) return false;
+      } else if(replayMode && !await replayWait(token,REPLAY_PHASE)) return false;
+      draw(wave.after);
+      if(replayMode&&!replayUsesMotion()&&!await replayWait(token,REPLAY_PHASE))return false;
+      continue;
+    }
     if (wave.kind === 'track') {
       say(prefix+'Track advances one space.');
       draw(wave.before);
@@ -445,7 +505,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : kind === 'warm' ? '☼' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -463,7 +523,9 @@ function renderSpecialRules(config) {
   if (hasFrost(config))
     addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.');
   if (config.frostedRefills?.length)
-    addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and clear them too.');
+    addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and '+(config.warmCells?.length?'remove their frost too.':'clear them too.'));
+  if (config.warmCells?.length)
+    addRule('warm','Warmth','A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared.');
   if (config.delivery)
     addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.');
   if (config.protectedCells?.length)
@@ -487,7 +549,7 @@ function renderSpecialRules(config) {
 }
 
 function selectLevel(id) {
-  level = LEVELS.find(config => config.id === id) ?? LEVELS[0];
+  level = ALL_LEVELS.find(config => selectionKey(config) === id) ?? LEVELS[0];
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   protectedSet = new Set(level.protectedCells ?? []);
@@ -501,7 +563,9 @@ function selectLevel(id) {
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
   if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
     layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
-  if (hasFrost(level)) instructions.push(level.frostedRefills?.length ? 'Clear every frost-coated piece, including those in the refill queues.' : 'Clear every frost-coated piece.');
+  if (hasFrost(level)) instructions.push(level.warmCells?.length
+    ? 'Remove every frost coating'+(level.delivery ? ' without losing the cargo.' : '.')
+    : level.frostedRefills?.length ? 'Clear every frost-coated piece, including those in the refill queues.' : 'Clear every frost-coated piece.');
   if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
   if (level.wishwell) instructions.push('Fulfill the Wishwell’s wishes by feeding it the listed shapes, in any order.');
   if (protectedSet.size) instructions.push('Keep every protected tile intact.');
@@ -651,6 +715,8 @@ function requestSolution() {
     playSolution();
   }
 }
+$('levels-open').addEventListener('click',openCatalog);
+$('levels-close').addEventListener('click',()=>$('level-catalog').close());
 $('play-solution').addEventListener('click',requestSolution);
 $('solution-cancel').addEventListener('click',()=> {
   if ($('solution-confirm').open) $('solution-confirm').close();

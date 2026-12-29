@@ -5,6 +5,7 @@ Read this before implementing another mechanic or reordering the catalog. The pr
 ## Source map
 
 - `src/levels.js`: versioned level data. A changed puzzle requires a revision bump. IDs are stable; display numbers are not identities.
+- `src/catalog.js` + `src/retired-levels.json`: chapter grouping, tags, archive and selection keys; preserve ID/revision identities independent of ordering.
 - `src/engine.js`: validation, fixed seed generation, matching, legality, event order, clear effects, identity, and win/loss. A step never mutates its input state.
 - `src/geometry.js`: board geometry and a **pure settling plan**. It produces one source/destination trajectory for every destination, including virtual outside-board rows for new refills. Both the engine and renderer use this plan, as does the one-wave authoring heuristic. Do not reimplement gravity separately.
 - `src/replay-motion.js`: visual overlays and WAAPI motion only; it does not change engine state. `src/app.js` renders recorded snapshots and handles input, replay cancellation, and presentation. `src/progress.js` owns the revision-aware medal store.
@@ -12,7 +13,7 @@ Read this before implementing another mechanic or reordering the catalog. The pr
 
 ## Physical state and sources
 
-Cells are row-major indices in a fully occupied rectangular board. Shape strings are not physical identity. Frost and cargo move with the actual piece when swapped, transported, or settled. Layers, bubbles, protection, a flag, swap pads, tracks, wells, and the waterline describe **positions**. State captures are independent snapshots, not references to mutable future arrays or sets.
+Cells are row-major indices in a fully occupied rectangular board. Shape strings are not physical identity. Frost and cargo move with the actual piece when swapped, transported, or settled. Layers, bubbles, protection, a flag, swap pads, tracks, wells, warm tiles and the waterline describe **positions**. State captures are independent snapshots, not references to mutable future arrays or sets.
 
 `used[source]` is an absolute consumed-refill count. Existing levels have one source per column (top indices 0 through width−1). A waterline adds bottom indices width through 2×width−1, with independent fixed streams; it does not reroll the opening or original top-stream prefixes. `refillSource(level,col,side)` maps a schema address to a source index; `sourceForCell` maps a destination. A frost refill is identified by side, column, and absolute index, not by its shape. The top and bottom queues display the next item nearest the board.
 
@@ -24,7 +25,8 @@ Cells are row-major indices in a fully occupied rectangular board. Shape strings
 2. Swap pieces and moving identity marks. Resolve the union of matching runs. Each ordinary clear counts each position once and can trigger one simultaneous heavy impact sub-wave. Impact settling is not another ordinary match; subsequent actual matches may trigger weight.
 3. If present, advance the track exactly once after all initial clears settle, then resolve any resulting matches/impacts. Track motion does not consume refills.
 4. If present, the Wishwell eats the single settled occupant exactly once. Normal clear effects apply; only this event counts toward the well menu, and it does not directly trigger heavy impact. Resolve resulting ordinary matches/impacts without another track advance or intake.
-5. Check terminal outcome only after the full move settles. Even a temporarily satisfied goal can be lost in a later wave. A nonmatching pad move has a recorded post-swap snapshot even when no clear wave exists.
+5. If present, warmth thaws coated pieces resting on warm tiles at the final settled positions. Emit a non-clear `kind:"thaw"` event with `thawed` position list and unchanged board, refill counters, cargo and goals other than frost. Transit and initial placement never thaw.
+6. Check terminal outcome only after the full move settles. Even a temporarily satisfied goal can be lost in a later wave. A nonmatching pad move has a recorded post-swap snapshot even when no clear wave exists.
 
 Clear waves remove exactly their hit-set, then apply the same settling plan to survivors, refills, frost and cargo. Replay can omit animation or cancel it without changing this outcome. `recordWaves:false` omits presentation snapshots, not any simulation.
 

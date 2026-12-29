@@ -18,7 +18,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, waterline, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -57,6 +57,12 @@ export function validateLevel(level) {
   if (!Array.isArray(frostedCells) || new Set(frostedCells).size !== frostedCells.length ||
       frostedCells.some(cell => !integer(cell) || cell < 0 || cell >= width * height)) {
     throw new Error('Invalid frosted cells: ' + id);
+  }
+  // Warmth belongs to stationary tiles. Coats on those tiles thaw only
+  // after a valid move completely settles, not on transit or at reset.
+  if (!Array.isArray(warmCells) || new Set(warmCells).size !== warmCells.length ||
+      warmCells.some(cell => !integer(cell) || cell < 0 || cell >= width * height)) {
+    throw new Error('Invalid warm cells: ' + id);
   }
   // Queued frost is attached to a particular future physical piece. The
   // index is zero-based in the chosen top/bottom immutable refill stream.
@@ -169,7 +175,7 @@ function snapshot({board,used,remaining,collectionRemaining,moves,breachedCells,
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = []} = level;
   const pads = new Set(freeSwapCells);
   const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
   const trackDest = new Map(trackSteps.map(({from,to})=>[from,to]));
@@ -359,6 +365,15 @@ export function createGame(level) {
         impactWave = false;
         hits = matched(level,b);
       }
+    }
+    // Warmth removes a coat without destroying the shape or cargo. Only
+    // the final settled positions count; it consumes no refills or hits.
+    const thawed = frost && warmCells.filter(cell=>frost.has(cell));
+    if (thawed?.length) {
+      const before = recordWaves ? capture() : null;
+      for (const cell of thawed) frost.delete(cell);
+      if (recordWaves) waves.push({kind:'thaw',before,after:capture(),
+        hits:new Set(),targetHits:new Set(),thawed});
     }
     return {state:capture(),waves,waveCount,...(swapState ? {swapState} : {})};
   }

@@ -18,6 +18,13 @@ for (const level of LEVELS) test(level.id+' replay trajectories preserve actual 
     const result=game.step(state,...pair);
     for(const wave of result.waves){
       const {before,after,hits}=wave;
+      if(wave.kind==='thaw'){
+        assert.deepEqual(after.board,before.board);
+        assert.deepEqual(after.used,before.used);
+        assert.deepEqual(after.delivery,before.delivery);
+        assert.deepEqual(after.frostedCells,before.frostedCells.filter(cell=>!wave.thawed.includes(cell)));
+        continue;
+      }
       if(wave.kind==='track'){
         const map=new Map(wave.shifts.map(({from,to})=>[to,from]));
         assert.equal(map.size,level.track.length);

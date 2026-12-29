@@ -212,4 +212,13 @@ export const LEVELS = [
     medals: {gold:4,silver:7,bronze:12},
     solution: [[9,10],[13,14],[8,12],[4,5]],
   },
+  {
+    // The ringed piece must survive its journey via the warm tile.
+    id: 'test-25', revision: 1, title: 'level 25',
+    width: 4, height: 4, seed: 1174, shapes: [...CLASSIC_SHAPES],
+    targets: [], delivery: {start:2,destination:14},
+    frostedCells: [2], warmCells: [10],
+    medals: {gold:3,silver:6,bronze:10},
+    solution: [[2,6],[10,11],[1,5]],
+  },
 ];

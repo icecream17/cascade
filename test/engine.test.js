@@ -5,8 +5,8 @@ import {LEVELS} from '../src/levels.js';
 import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
-// Earlier public revisions remain engine regression fixtures, not selectable puzzles.
-const RETIRED_LEVELS=JSON.parse(readFileSync(new URL('./retired-levels.json',import.meta.url),'utf8'));
+// Earlier public revisions are also playable in the separate archive.
+const RETIRED_LEVELS=JSON.parse(readFileSync(new URL('../src/retired-levels.json',import.meta.url),'utf8'));
 // Stable IDs/revisions, not catalog order: moving a level must not silently
 // change the fixture a historical engine regression is exercising.
 function fixture(id,revision,levels=LEVELS){
@@ -46,6 +46,17 @@ function play(level, path) {
       let coat=new Set(before.frostedCells.map(i=>i===move[0]?move[1]:i===move[1]?move[0]:i));
       for(const wave of result.waves) {
         assert.deepEqual(new Set(wave.before.frostedCells),coat);
+        if (wave.kind === 'thaw') {
+          const thawed=[...coat].filter(cell=>level.warmCells.includes(cell));
+          assert.deepEqual(new Set(wave.thawed),new Set(thawed));
+          coat=new Set([...coat].filter(cell=>!thawed.includes(cell)));
+          assert.deepEqual(new Set(wave.after.frostedCells),coat);
+          assert.deepEqual(wave.before.board,wave.after.board);
+          assert.deepEqual(wave.before.used,wave.after.used);
+          assert.deepEqual(wave.before.delivery,wave.after.delivery);
+          assert.equal(wave.before.pendingFrost,wave.after.pendingFrost);
+          continue;
+        }
         if (wave.kind === 'track') {
           const rotation=new Map(level.track.map((cell,i)=>[cell,level.track[(i+1)%level.track.length]]));
           coat=new Set([...coat].map(cell=>rotation.get(cell)??cell));
@@ -1470,4 +1481,34 @@ test('level 24 melts surface frost and raises two distinct frozen water refills'
   const exact=search(level,5,{keepWins:500});
   assert.deepEqual(exact.counts.map(c=>c.winning),[0,0,0,2,143]);
   assert.equal(new Set(exact.wins.map(p=>p[0].join())).size,6);
+});
+
+
+test('warm tile thaws the physical cargo only after a complete valid move',()=>{
+  const level=fixture('test-25',1),game=createGame(level);
+  const initial=game.start(),first=game.step(initial,...level.solution[0]);
+  assert.deepEqual(initial.frostedCells,[2]);
+  assert.deepEqual(first.state.frostedCells,[6]);
+  assert.equal(first.state.delivery.cell,6);
+  const second=game.step(first.state,...level.solution[1]);
+  assert.equal(second.waveCount,1);
+  const thaw=second.waves.at(-1);
+  assert.equal(thaw.kind,'thaw');
+  assert.deepEqual(thaw.thawed,[10]);
+  assert.deepEqual(thaw.before.frostedCells,[10]);
+  assert.deepEqual(thaw.after.frostedCells,[]);
+  assert.equal(thaw.after.delivery.cell,10);
+  assert.deepEqual(thaw.after.board,thaw.before.board);
+  assert.deepEqual(thaw.after.used,thaw.before.used);
+  assert.equal(thaw.hits.size,0);
+  assert.equal(thaw.targetHits.size,0);
+  assert(!solved(second.state));
+  assert(solved(play(level,level.solution)));
+  const noWarm={...level,warmCells:[]};
+  assert.equal(search(noWarm,4).wins.length,0);
+  assert.equal(search(level,2).wins.length,0);
+  assert.equal(search(level,3).wins.length,1);
+  for(const warmCells of [[10,10],[-1],[16],[1.5],null])assert.throws(()=>validateLevel({...level,warmCells}),/Invalid warm cells/);
+  // Initially sitting on a warm tile does not mutate a seeded starting board.
+  assert.deepEqual(createGame({...level,warmCells:[level.delivery.start]}).start().frostedCells,[2]);
 });

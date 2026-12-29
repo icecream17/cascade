@@ -57,6 +57,13 @@ export function playReplayBatch({board,cells,width,entries,hidden = [],cue = [],
         frames = [{transform:'scale(1) rotate(0deg)',opacity:1},
           {transform:'scale(.55) rotate(60deg)',opacity:1,offset:.54},
           {transform:'scale(.04) rotate(150deg)',opacity:0}];
+      } else if (kind === 'thaw') {
+        // Keep the piece and its cargo ring in place; only its coat melts.
+        frames = [{background:'var(--frost-fill)',borderColor:'var(--frost-edge)',boxShadow:'inset 0 0 0 0 var(--warm)'},
+          {background:'var(--warm-tile)',borderColor:'var(--warm)',boxShadow:'inset 0 0 12px var(--warm)',offset:.5},
+          {background:'transparent',borderColor:'transparent',boxShadow:'inset 0 0 0 0 transparent'}];
+        const badge=piece.querySelector('.frost-badge');
+        if(badge)animations.push(badge.animate([{opacity:1},{opacity:0,offset:.8},{opacity:0}],{duration,fill:'both'}));
       } else if (kind === 'settle') {
         const y = (fromRow-Math.floor(to/width))*rowPitch;
         frames = [{transform:translate(0,y)},{transform:translate(0,0)}];
