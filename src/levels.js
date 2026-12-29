@@ -174,4 +174,14 @@ export const LEVELS = [
     medals: {gold:4,silver:7,bronze:12},
     solution: [[9,10],[8,9],[0,4],[9,13]],
   },
+  {
+    // Recombine the swap pad and 2×2 squares: three quiet setups lead to
+    // one final swap that clears both top corners, then a lower square block.
+    id: 'test-21', revision: 1, title: 'level 21',
+    width: 4, height: 4, seed: 535, shapes: [...CLASSIC_SHAPES],
+    squareBlocks: true, freeSwapCells: [6],
+    targets: [0,3,15].map(cell=>({cell,hits:1})),
+    medals: {gold:4,silver:7,bronze:12},
+    solution: [[2,6],[8,9],[6,10],[2,3]],
+  },
 ];

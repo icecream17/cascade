@@ -1251,3 +1251,37 @@ test('level 20 rewards a nonmatching setup rather than a direct match',()=>{
   assert(gold.every(path=>JSON.stringify(path.slice(0,2))===JSON.stringify(level.solution.slice(0,2))));
   assert.deepEqual(search({...level,freeSwapCells:[]},5,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,0,5]);
 });
+
+test('level 21 combines swap pad preparation with a final square-block payoff',()=>{
+  const level=LEVELS.find(l=>l.id==='test-21'),game=createGame(level),initial=game.start();
+  for(const variant of [{...level,freeSwapCells:[]},{...level,squareBlocks:false}]){
+    const other=createGame(variant);
+    assert.deepEqual(other.start(),initial);
+    for(let c=0;c<level.width;c++)for(let i=0;i<250;i++)assert.equal(other.refillAt(c,i),game.refillAt(c,i));
+    assert(search(variant,4,{keepWins:0}).counts.every(c=>!c.winning));
+  }
+  assert.equal(search({...level,freeSwapCells:[]},5,{keepWins:0}).counts[4].winning,29);
+  assert.equal(search({...level,squareBlocks:false},5,{keepWins:0}).counts[4].winning,48);
+  let state=initial;const waveCounts=[],progress=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);assert(r);
+    state=r.state;waveCounts.push(r.waveCount);progress.push(state.remaining.reduce((sum,n)=>sum+n,0));
+    if(move===level.solution.at(-1)){
+      assert.deepEqual(r.waves.map(w=>[...w.targetHits]),[[0,3],[15]]);
+      assert.deepEqual(r.waves[1].hits,new Set([10,11,14,15]));
+      assert.equal(matched({...level,squareBlocks:false},r.waves[1].before.board).size,0);
+    }
+  }
+  assert.deepEqual(waveCounts,[0,1,1,2]);
+  assert.deepEqual(progress,[3,3,3,0]);
+  assert(solved(state));
+  const exact=search(level,5,{keepWins:100});
+  assert.deepEqual(exact.counts.map(c=>c.winning),[0,0,0,3,63]);
+  assert.equal(new Set(exact.wins.map(path=>path[0].join())).size,7);
+  const gold=exact.wins.filter(path=>path.length===4);
+  assert(gold.every(path=>path.at(-1).join()==='2,3'));
+  for(const path of gold){
+    let state=initial;
+    for(const move of path.slice(0,-1)){state=game.step(state,...move).state;assert.deepEqual(state.remaining,initial.remaining);}
+  }
+});
