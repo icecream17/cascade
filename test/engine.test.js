@@ -7,8 +7,30 @@ import {search} from '../tools/solve.js';
 
 // Earlier public revisions remain engine regression fixtures, not selectable puzzles.
 const RETIRED_LEVELS=JSON.parse(readFileSync(new URL('./retired-levels.json',import.meta.url),'utf8'));
-const [one,two,three,four,fiveR2,six,seven,eightR2,nineR2,tenR3,elevenR2,twelve] = LEVELS;
-const [nine,ten,eleven,eight,five,tenR2] = RETIRED_LEVELS;
+// Stable IDs/revisions, not catalog order: moving a level must not silently
+// change the fixture a historical engine regression is exercising.
+function fixture(id,revision,levels=LEVELS){
+  const level=levels.find(l=>l.id===id&&l.revision===revision);
+  assert(level,'missing fixture '+id+'@'+revision);
+  return level;
+}
+const one=fixture('test-1',1),two=fixture('test-2',1),three=fixture('test-3',1),four=fixture('test-4',2);
+const fiveR2=fixture('test-5',2),six=fixture('test-6',1),seven=fixture('test-7',1),eightR2=fixture('test-8',2);
+const nineR2=fixture('test-9',2),tenR3=fixture('test-10',3),elevenR2=fixture('frost-intro',2),twelve=fixture('test-11',1);
+const retired=(id,revision)=>fixture(id,revision,RETIRED_LEVELS);
+const nine=retired('test-9',1),ten=retired('test-10',1),eleven=retired('frost-intro',1);
+const eight=retired('test-8',1),five=retired('test-5',1),tenR2=retired('test-10',2);
+
+// Independent closed-form identity oracle: count cleared cells downstream,
+// ignoring the other half of the waterline, rather than using engine tracks.
+function expectedLanding(level,cell,hits){
+  const {width,height,waterline=height}=level,boundary=waterline*width;
+  const wet=cell>=boundary;
+  const count=[...hits].filter(hit=>hit%width===cell%width&&
+    (wet?hit>=boundary&&hit<cell:hit<boundary&&hit>cell)).length;
+  return cell+(wet?-count:count)*width;
+}
+function fixtureSource(level,{col,side='top'}){return col+(side==='bottom'?level.width:0);}
 function play(level, path) {
   const game = createGame(level);
   let state = game.start();
@@ -33,21 +55,22 @@ function play(level, path) {
         }
         const next=new Set();
         for(const cell of coat) if(!wave.hits.has(cell)){
-          const drop=[...wave.hits].filter(hit=>hit>cell&&hit%level.width===cell%level.width).length;
-          const landing=cell+drop*level.width;
+          const landing=expectedLanding(level,cell,wave.hits);
           next.add(landing);
           assert.equal(wave.before.board[cell],wave.after.board[landing]);
         }
-        for(let col=0;col<level.width;col++){
-          const consumed=wave.after.used[col]-wave.before.used[col];
+        for(let source=0;source<wave.after.used.length;source++){
+          const consumed=wave.after.used[source]-wave.before.used[source],col=source%level.width,wet=source>=level.width;
           for(let n=0;n<consumed;n++){
-            if((level.frostedRefills??[]).some(r=>r.col===col&&r.index===wave.before.used[col]+n))
-              next.add((consumed-1-n)*level.width+col);
+            if((level.frostedRefills??[]).some(r=>fixtureSource(level,r)===source&&r.index===wave.before.used[source]+n)){
+              const row=wet?level.height-consumed+n:consumed-1-n;
+              next.add(row*level.width+col);
+            }
           }
         }
         assert.deepEqual(new Set(wave.after.frostedCells),next);
         if (level.frostedRefills?.length) {
-          const pending=level.frostedRefills.filter(r=>r.index>=wave.after.used[r.col]).length;
+          const pending=level.frostedRefills.filter(r=>r.index>=wave.after.used[fixtureSource(level,r)]).length;
           assert.equal(wave.after.pendingFrost,pending);
           assert.equal(wave.before.frostedCells.length+wave.before.pendingFrost-
             wave.after.frostedCells.length-pending,[...wave.hits].filter(c=>coat.has(c)).length);
@@ -68,7 +91,7 @@ function play(level, path) {
             const index=level.track.indexOf(tracked);
             if(index>=0)tracked=level.track[(index+1)%level.track.length];
           } else if(wave.hits.has(tracked)) tracked=null;
-          else tracked+=level.width*[...wave.hits].filter(cell=>cell>tracked&&cell%level.width===tracked%level.width).length;
+          else tracked=expectedLanding(level,tracked,wave.hits);
         }
         assert.equal(wave.after.delivery.cell,tracked);
         if(tracked!==null) assert.equal(wave.after.board[tracked],shape);
@@ -1398,4 +1421,53 @@ test('level 23 makes a quiet pad move both an offering and a preparation',()=>{
   const gold=exact.wins.filter(path=>path.length===3);
   assert(gold.every(path=>path[0].join()==='9,13'));
   assert.equal(new Set(exact.wins.map(path=>path[0].join())).size,9);
+});
+
+test('impossible seed fails explicitly rather than producing an undefined shape',()=>{
+  const level={...one,width:5,height:5,seed:60,shapes:['circle','square','heart'],squareBlocks:true};
+  assert.throws(()=>createGame(level),/Seed cannot generate a match-free board at cell 22/);
+  assert.equal(matched({width:3,height:3},Array(9).fill(undefined)).size,0);
+  for(const level of LEVELS)assert(createGame(level).start().board.every(shape=>level.shapes.includes(shape)));
+});
+
+test('waterline and bottom refill schema explicitly constrain future mechanics',()=>{
+  const level=LEVELS.find(l=>l.id==='test-24');
+  for(const waterline of [0,6,2.5,null])assert.throws(()=>validateLevel({...level,waterline}),/Invalid waterline/);
+  assert.throws(()=>validateLevel({...level,shapes:[...CLASSIC_SHAPES,'trapezoid']}),/Invalid waterline/);
+  assert.throws(()=>validateLevel({...level,waterline:undefined}),/Invalid frosted refills/);
+  assert.throws(()=>validateLevel({...level,frostedRefills:[{col:1,index:0,side:null}]}),/Invalid frosted refills/);
+  assert.throws(()=>validateLevel({...level,frostedRefills:[{col:1,index:0,side:'bottom'},{col:1,index:0,side:'bottom'}]}),/Invalid frosted refills/);
+  const both=createGame({...level,frostedRefills:[{col:1,index:0},{col:1,index:0,side:'bottom'}]});
+  assert(both.refillFrostAt(1,0));
+  assert(both.refillFrostAt(5,0));
+  assert(!both.refillFrostAt(1,1));
+  assert(!both.refillFrostAt(5,1));
+});
+
+test('level 24 melts surface frost and raises two distinct frozen water refills',()=>{
+  const level=LEVELS.find(l=>l.id==='test-24'),game=createGame(level);
+  let state=game.start();
+  assert.deepEqual(state.used,Array(8).fill(0));
+  assert(game.refillFrostAt(5,0)&&game.refillFrostAt(5,1));
+  assert(!game.refillFrostAt(1,0));
+  const counts=[],waves=[],pending=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);assert(r);state=r.state;
+    waves.push(r.waveCount);counts.push(state.frostedCells.length);pending.push(state.pendingFrost);
+    for(const w of r.waves){
+      for(let source=0;source<8;source++){
+        const from=source%4,wet=source>=4;
+        const hits=[...w.hits].filter(c=>c%4===from&&(c>=12)===wet).length;
+        assert.equal(w.after.used[source]-w.before.used[source],hits);
+      }
+    }
+  }
+  assert.deepEqual(waves,[1,2,1,2]);
+  assert.deepEqual(counts,[4,2,3,0]);
+  assert.deepEqual(pending,[2,1,0,0]);
+  assert(solved(state));
+  assert.deepEqual(play(level,level.solution),state);
+  const exact=search(level,5,{keepWins:500});
+  assert.deepEqual(exact.counts.map(c=>c.winning),[0,0,0,2,143]);
+  assert.equal(new Set(exact.wins.map(p=>p[0].join())).size,6);
 });

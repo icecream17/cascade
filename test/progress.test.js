@@ -115,3 +115,15 @@ test('recording a current best preserves plausible archived records without show
   // visible independently and validated against the original medal limits.
   assert.equal(createProgress(storage,[...LEVELS,old]).best(old),4);
 });
+
+test('a stale open tab merges other tabs’ medals without losing or downgrading them',()=>{
+  const values=new Map(),storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+  const [one,two]=LEVELS,a=createProgress(storage,LEVELS),b=createProgress(storage,LEVELS);
+  assert(a.record(one,3));
+  assert(b.record(two,4));
+  assert.equal(b.record(one,6),false);
+  assert.equal(a.record(two,7),false);
+  const restored=createProgress(storage,LEVELS);
+  assert.deepEqual([restored.best(one),restored.best(two)],[3,4]);
+  assert.deepEqual(JSON.parse(values.get('cascade:best:v1')),{'test-1@1':3,'test-2@1':4});
+});

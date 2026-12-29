@@ -202,4 +202,14 @@ export const LEVELS = [
     medals: {gold:3,silver:5,bronze:9},
     solution: [[9,13],[13,14],[12,16]],
   },
+  {
+    // Air falls and water rises toward a fixed surface. Two queued coats
+    // enter from the water edge and must be brought back up to clear.
+    id: 'test-24', revision: 1, title: 'level 24',
+    width: 4, height: 6, waterline: 3, seed: 89, shapes: [...CLASSIC_SHAPES],
+    targets: [], frostedCells: [9,10,12,13,14,15],
+    frostedRefills: [{col:1,index:0,side:'bottom'},{col:1,index:1,side:'bottom'}],
+    medals: {gold:4,silver:7,bronze:12},
+    solution: [[9,10],[13,14],[8,12],[4,5]],
+  },
 ];

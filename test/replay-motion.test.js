@@ -35,20 +35,21 @@ for (const level of LEVELS) test(level.id+' replay trajectories preserve actual 
       assert.equal(new Set(tracks.map(t=>t.to)).size,tracks.length);
       for(const track of tracks){
         const {from,fromRow,to}=track;
-        const col=to%level.width;
+        const col=to%level.width,wet=Math.floor(to/level.width)>=(level.waterline??level.height),source=col+(wet?level.width:0);
         if(from!==null){
           assert(!hits.has(from));
           assert.equal(from%level.width,col);
+          assert.equal(Math.floor(from/level.width)>=(level.waterline??level.height),wet);
           assert.equal(after.board[to],before.board[from]);
           assert.equal(after.delivery?.cell===to,before.delivery?.cell===from);
           assert.equal(after.frostedCells?.includes(to)??false,before.frostedCells?.includes(from)??false);
         } else {
-          const offset=-fromRow-1;
-          assert.equal(after.board[to],game.refillAt(col,before.used[col]+offset));
+          const offset=wet?fromRow-level.height:-fromRow-1;
+          assert.equal(after.board[to],game.refillAt(source,before.used[source]+offset));
           assert.notEqual(after.delivery?.cell,to);
-          assert.equal(after.frostedCells?.includes(to)??false,game.refillFrostAt(col,before.used[col]+offset));
+          assert.equal(after.frostedCells?.includes(to)??false,game.refillFrostAt(source,before.used[source]+offset));
         }
-        assert(fromRow<=Math.floor(to/level.width));
+        assert(wet?fromRow>=Math.floor(to/level.width):fromRow<=Math.floor(to/level.width));
       }
     }
     state=result.state;

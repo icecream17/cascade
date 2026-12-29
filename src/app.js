@@ -1,7 +1,8 @@
 import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed} from './engine.js';
 import {LEVELS} from './levels.js';
 import {createProgress} from './progress.js';
-import {settlingTracks, playReplayBatch} from './replay-motion.js';
+import {playReplayBatch} from './replay-motion.js';
+import {hasWater,isUnderwater,refillSource,settlingTracks} from './geometry.js';
 
 const $ = id => document.getElementById(id);
 const MEDALS = ['bronze','silver','gold'];
@@ -97,13 +98,19 @@ function makeWellGoals() {
 }
 function makeBoard() {
   document.querySelector('main').dataset.tall = String(level.height > level.width + 1);
+  document.querySelector('main').dataset.water = String(hasWater(level));
   $('board').style.setProperty('--columns',level.width);
   $('queues').style.setProperty('--columns',level.width);
+  $('bottom-queues').style.setProperty('--columns',level.width);
   $('board').setAttribute('aria-label',level.width + ' by ' + level.height + ' puzzle board');
   cells = Array.from({length:level.width * level.height}, (_,i) => {
     const button = element('button','cell');
     button.type = 'button';
     button.dataset.cell = i;
+    if(isUnderwater(level,i)){
+      button.classList.add('underwater');
+      if(Math.floor(i/level.width)===level.waterline)button.classList.add('water-surface');
+    }
     const shape = element('span','shape'), count = element('span','target-count');
     count.setAttribute('aria-hidden','true');
     button.append(shape,count);
@@ -138,24 +145,34 @@ function makeBoard() {
     return {button,shape,count,frostBadge};
   });
   $('board').replaceChildren(...cells.map(cell => cell.button));
-  const columns = [];
-  upcoming = Array.from({length:level.width},(_,col) => {
-    const column = element('div','queue');
-    column.setAttribute('aria-label','Column ' + (col+1) + ' refill queue, furthest first');
-    columns.push(column);
-    const tiles = Array.from({length:PREVIEW},() => {
-      const shape=element('span','shape');
-      if(!level.frostedRefills?.length){column.append(shape);return {shape};}
-      // A wrapper avoids clipping a snowflake on nonrectangular shapes.
-      const slot=element('span','queue-slot'),badge=element('span','queue-frost-badge','❅');
-      badge.setAttribute('aria-hidden','true');
-      slot.append(shape,badge);
-      column.append(slot);
-      return {shape,slot,badge};
-    });
-    return tiles;
-  });
-  $('queues').replaceChildren(...columns);
+  upcoming = [];
+  // Both edges use the same queue rendering. Physical stream id (rather
+  // than visual column alone) identifies its consumption counter.
+  function makeQueues(side, container) {
+    const columns = [];
+    for(let col=0;col<level.width;col++){
+      const source=refillSource(level,col,side),column=element('div','queue');
+      column.setAttribute('aria-label','Column '+(col+1)+' '+(side==='bottom'?'water refill queue, nearest first':'refill queue, furthest first'));
+      columns.push(column);
+      const tiles=Array.from({length:PREVIEW},()=>{
+        const shape=element('span','shape');
+        if(!level.frostedRefills?.length){column.append(shape);return {shape};}
+        // A wrapper avoids clipping a snowflake on nonrectangular shapes.
+        const slot=element('span','queue-slot'),badge=element('span','queue-frost-badge','❅');
+        badge.setAttribute('aria-hidden','true');
+        slot.append(shape,badge);column.append(slot);
+        return {shape,slot,badge};
+      });
+      upcoming.push({source,side,tiles});
+    }
+    container.replaceChildren(...columns);
+  }
+  makeQueues('top',$('queues'));
+  const water=hasWater(level);
+  $('top-queue-caption').textContent=(water?'Air refills':'Refills')+' ↓ Next shape nearest the board (9 shown).';
+  $('bottom-refills').hidden=!water;
+  if(water)makeQueues('bottom',$('bottom-queues'));
+  else $('bottom-queues').replaceChildren();
 }
 
 function draw(view = state, hits = new Set(), targetHits = new Set(), impactSources = new Set()) {
@@ -201,17 +218,18 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       (trackDest.has(i) ? ', track moves '+trackDirection(i,trackDest.get(i))[1] : '')+
       (freeSwapSet.has(i) ? ', swap pad: match not required' : '')+
       (level.wishwell?.cell === i ? ', Wishwell: eats one piece per move' : '')+
+      (hasWater(level) ? isUnderwater(level,i) ? ', underwater: floats up' : ', air: falls down' : '')+
       (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
-  upcoming.forEach((column,col) => column.forEach(({shape:tile,slot,badge},k) => {
-    // The first piece to enter is visibly closest to the board. This
-    // reverses only the presentation, not the seeded stream or physics.
-    const offset = PREVIEW - 1 - k;
-    const index=view.used[col]+offset;
-    const shape = game.refillAt(col,index);
-    const coated=game.refillFrostAt(col,index);
+  upcoming.forEach(({source,side,tiles}) => tiles.forEach(({shape:tile,slot,badge},k) => {
+    // The first piece to enter is visibly closest to the board, at the
+    // bottom of the top preview or the top of the bottom preview.
+    const offset = side==='bottom'?k:PREVIEW-1-k;
+    const index=view.used[source]+offset;
+    const shape = game.refillAt(source,index);
+    const coated=game.refillFrostAt(source,index);
     const label = (offset === 0 ? 'Next' : 'Refill '+(offset+1)) + ': ' + shape + (coated ? ', frost-coated' : '');
     if(slot){slot.classList.toggle('queue-frosted',coated);badge.hidden=!coated;}
     tile.dataset.kind = shape;
@@ -347,7 +365,7 @@ async function animateReplayWave(wave, token, replayMode = true) {
   draw(wave.after);
   const entriesFalling = tracks.map(track => ({...track,
     ...pieceAt(track.from === null ? wave.after : wave.before,track.from ?? track.to)}));
-  const maxDrop = Math.max(...tracks.map(({to,fromRow})=>Math.floor(to/level.width)-fromRow));
+  const maxDrop = Math.max(...tracks.map(({to,fromRow})=>Math.abs(Math.floor(to/level.width)-fromRow)));
   return replayMotion(token,{kind:'settle',duration:Math.min(680,300+maxDrop*65),
     entries:entriesFalling,hidden:tracks.map(({to})=>to)},replayMode);
 }
@@ -381,7 +399,7 @@ async function animateWaves(result,token,replayMode = false) {
     say(wave.kind === 'well' ? prefix+'Wishwell receives '+wave.offered+'.' :
       prefix+'Cascade '+cascade+' of '+result.waveCount+(wave.kind === 'impact' ? ' · heavy impact' : ''));
     draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
-    if (replayMode || (wave.kind === 'well' && replayUsesMotion())) {
+    if (replayMode || ((wave.kind === 'well' || hasWater(level)) && replayUsesMotion())) {
       if (!await animateReplayWave(wave,token,replayMode)) return false;
     } else {
       await pause();
@@ -427,7 +445,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -440,6 +458,8 @@ function renderSpecialRules(config) {
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.' + (config.targets.some(target => target.mode === 'nearby' && target.hits > 1) ? ' Number = bubbles left; at most one per wave.' : ''));
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
     addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
+  if (hasWater(config))
+    addRule('water','Waterline','Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.');
   if (hasFrost(config))
     addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.');
   if (config.frostedRefills?.length)
@@ -463,7 +483,7 @@ function renderSpecialRules(config) {
   const panel = $('special-rules');
   panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
   panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(rules.length >= 3 || Boolean(config.track?.length) || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+  document.querySelector('main').dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
 }
 
 function selectLevel(id) {

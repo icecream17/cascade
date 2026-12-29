@@ -4,6 +4,7 @@
 // The settled policy has exact single-move foresight, including refills and
 // impacts, but still can't plan even one extra future move.
 import {createGame, matched, targetHit, failed, solved} from '../src/engine.js';
+import {settlingTracks} from '../src/geometry.js';
 import {LEVELS} from '../src/levels.js';
 import {pathToFileURL} from 'node:url';
 
@@ -31,6 +32,7 @@ function evaluateImmediate(level,state,[i,j]) {
     const frost = new Set(state.frostedCells.map(cell => cell === i ? j : cell === j ? i : cell));
     progress += [...hits].filter(cell => frost.has(cell)).length / 3;
   }
+  const firstSettle=(state.delivery||level.wishwell)?settlingTracks(level,hits):null;
   if (state.delivery) {
     const {cell,destination} = state.delivery;
     const swapped = cell === i ? j : cell === j ? i : cell;
@@ -38,22 +40,18 @@ function evaluateImmediate(level,state,[i,j]) {
       Math.abs(Math.floor(p/level.width)-Math.floor(destination/level.width));
     if (hits.has(swapped)) unsafe = true;
     else {
-      const drop = [...hits].filter(hit=>hit>swapped&&hit%level.width===swapped%level.width).length;
-      // Can predict the drop from the immediate clear, but not the subsequent
-      // matches, refills or impacts. Prefer visible transport progress.
-      progress += distance(cell)-distance(swapped+drop*level.width);
+      // Predict the survivor's landing from the shared first-wave plan;
+      // later refills, matches, impact and track remain unknown.
+      const landing=firstSettle.find(t=>t.from===swapped).to;
+      progress += distance(cell)-distance(landing);
     }
   }
   if (level.wishwell) {
     // Predict a surviving occupant after the first clear, without refills,
     // later cascades, track motion or the subsequent intake itself.
-    const {width,height,wishwell:{cell,wishes}}=level,col=cell%width;
-    const survivors=[];
-    for(let row=height-1;row>=0;row--){
-      const at=row*width+col;
-      if(!hits.has(at))survivors.push(board[at]);
-    }
-    const shape=survivors[height-1-Math.floor(cell/width)];
+    const {cell,wishes}=level.wishwell;
+    const occupant=firstSettle.find(t=>t.to===cell).from;
+    const shape=occupant===null?undefined:board[occupant];
     const index=wishes.findIndex(w=>w.shape===shape);
     if(index>=0&&state.wellRemaining[index]>0)progress++;
   }

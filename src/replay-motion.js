@@ -1,23 +1,7 @@
 // Visual trajectories derived from a recorded engine wave. Every surviving
 // piece keeps its physical identity (even when adjacent shapes look alike).
-// Refills start above their destination column in the same order as the
-// engine's queue. This module never changes the simulation.
-export function settlingTracks({width,height}, hits) {
-  const tracks = [];
-  for (let col = 0; col < width; col++) {
-    let row = height - 1;
-    for (let fromRow = height - 1; fromRow >= 0; fromRow--) {
-      const from = fromRow * width + col;
-      if (!hits.has(from)) tracks.push({from,fromRow,to:row-- * width + col});
-    }
-    const refillCount = row + 1;
-    while (row >= 0) {
-      tracks.push({from:null,fromRow:row-refillCount,to:row*width+col});
-      row--;
-    }
-  }
-  return tracks;
-}
+// Refills start at the appropriate source edge in queue order. This module never changes the simulation.
+export {settlingTracks} from './geometry.js';
 
 const translate = (x,y) => `translate(${x}px,${y}px)`;
 

@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1;--swap-pad:#3354a5;--swap-pad-tile:#dce5fa;--well:#84406f;--well-tile:#f1deeb}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e;--swap-pad:#a8bdff;--swap-pad-tile:#30395b;--well:#f4a8d9;--well-tile:#4b3244}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1;--swap-pad:#3354a5;--swap-pad-tile:#dce5fa;--well:#84406f;--well-tile:#f1deeb;--water:#d3e8f3;--water-edge:#367da3}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e;--swap-pad:#a8bdff;--swap-pad-tile:#30395b;--well:#f4a8d9;--well-tile:#4b3244;--water:#293e58;--water-edge:#85c9f3}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -15,6 +15,7 @@
   .stats{display:flex;justify-content:space-between;font-weight:650;gap:8px}
   .board{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;background:var(--surface);padding:6px;border:1px solid var(--edge);border-radius:8px}
   .cell{aspect-ratio:1;display:grid;place-items:center;background:var(--tile);border:1px solid var(--edge);border-radius:5px;position:relative;padding:0;cursor:pointer;min-width:0}
+  .cell.underwater{background:var(--water)}
   .cell.track:not(.frosted){background:var(--track-tile)}
   .track-badge{position:absolute;right:3px;bottom:3px;width:18px;height:18px;display:grid;place-items:center;border-radius:3px;background:var(--track);color:var(--surface);font-size:16px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
   .cell.swap-pad:not(.frosted):not(.track){background:var(--swap-pad-tile)}
@@ -35,6 +36,7 @@
   #delivery-status[data-state="arrived"]{color:var(--success)}
   #delivery-status[data-state="lost"]{color:var(--error)}
   .cell.frosted{background:var(--frost-fill);border-color:var(--frost-edge)}
+  .cell.water-surface{border-top:3px solid var(--water-edge)}
   .cell.frost-trapped{box-shadow:inset 0 0 0 2px var(--frost-edge)}
   .frost-badge{position:absolute;bottom:2px;left:2px;min-width:12px;border-radius:3px;padding:0 2px;line-height:15px;font-size:11px;font-weight:800;color:var(--frost-lock);background:var(--surface);pointer-events:none;z-index:2}
   .cell.frost-trapped .frost-badge{background:var(--frost-lock);color:var(--surface)}
@@ -88,6 +90,14 @@
   .queue-frost-badge[hidden]{display:none}
   .queue-caption{margin:4px 0}
   .queues + .board{border-radius:0 0 8px 8px}
+  main[data-water="true"] .board{border-radius:0}
+  .queues-bottom{border-top:0;border-bottom:1px solid var(--water-edge);border-radius:0 0 5px 5px;background:var(--water)}
+  .queues-bottom .queue>.shape:last-child{width:15px}
+  .queues-bottom .queue>.shape:first-child{width:19px}
+  .queues-bottom .queue-slot:last-child .shape{width:15px}
+  .queues-bottom .queue-slot:first-child .shape{width:19px}
+  #bottom-refills[hidden]{display:none}
+
   .sub{font-size:13px;opacity:.85}
   #special-rules:not([hidden]){display:grid;gap:5px;background:var(--surface);border:1px solid var(--edge);border-left:3px solid var(--selection);border-radius:6px;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.3}
   .rule-heading{font-size:13px;margin:0;color:var(--selection)}
@@ -98,6 +108,7 @@
   .rule-row[data-rule="track"] .rule-icon{border:1px solid var(--track);background:var(--track-tile);color:var(--track);font-size:20px;border-radius:4px}
   .rule-row[data-rule="swap-pad"] .rule-icon{border:1px solid var(--swap-pad);background:var(--swap-pad);color:var(--surface);font-size:18px;border-radius:3px}
   .rule-row[data-rule="well"] .rule-icon{border:2px solid var(--well);background:var(--well-tile);color:var(--well);font-size:17px;border-radius:50%}
+  .rule-row[data-rule="water"] .rule-icon{border:2px solid var(--water-edge);background:var(--water);color:var(--water-edge);font-size:18px;border-radius:3px}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -171,6 +182,7 @@
   .motion-frost{background:var(--frost-fill);border:1px solid var(--frost-edge)}
   .motion-hidden .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
   .motion-hidden.frosted{background:var(--tile)}
+  .motion-hidden.frosted.underwater{background:var(--water)}
   .motion-hidden.frosted:not(.destination){border-color:var(--edge)}
   .motion-hidden.frost-trapped:not(.target):not(.protected){box-shadow:none}
 </style>
@@ -186,9 +198,13 @@
   </header>
   <div class="play-area">
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
-  <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
+  <p id="top-queue-caption" class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
+  <div id="bottom-refills" hidden>
+    <div class="queues queues-bottom" id="bottom-queues" aria-label="Upcoming shapes floating upward into the board"></div>
+    <p class="sub queue-caption">Water refills ↑ Next shape nearest the board (9 shown).</p>
+  </div>
   </div>
   <div class="after-board">
   <p id="status" role="status"></p>
@@ -212,6 +228,39 @@
   </div>
 </dialog>
 <script>(() => {
+  // src/geometry.js
+  var hasWater = (level2) => level2.waterline !== void 0;
+  var isUnderwater = (level2, cell) => hasWater(level2) && Math.floor(cell / level2.width) >= level2.waterline;
+  var sourceCount = (level2) => level2.width * (hasWater(level2) ? 2 : 1);
+  var refillSource = (level2, col, side = "top") => col + (side === "bottom" ? level2.width : 0);
+  var sourceForCell = (level2, cell) => refillSource(level2, cell % level2.width, isUnderwater(level2, cell) ? "bottom" : "top");
+  function gravitySegments(level2) {
+    const { width, height, waterline } = level2;
+    const top = Array.from({ length: width }, (_, col) => ({ col, startRow: 0, endRow: (waterline ?? height) - 1, direction: 1, source: col }));
+    return hasWater(level2) ? top.concat(Array.from({ length: width }, (_, col) => ({ col, startRow: waterline, endRow: height - 1, direction: -1, source: width + col }))) : top;
+  }
+  function settlingTracks(level2, hits) {
+    const { width } = level2, tracks = [];
+    for (const { col, startRow, endRow, direction } of gravitySegments(level2)) {
+      const downstream = direction === 1 ? endRow : startRow, upstream = direction === 1 ? startRow : endRow;
+      const inside = (row) => row >= startRow && row <= endRow;
+      let write = downstream;
+      for (let row = downstream; inside(row); row -= direction) {
+        const from = row * width + col;
+        if (!hits.has(from)) {
+          tracks.push({ from, fromRow: row, to: write * width + col });
+          write -= direction;
+        }
+      }
+      let offset = 0;
+      while (inside(write)) {
+        tracks.push({ from: null, fromRow: upstream - direction * ++offset, to: write * width + col });
+        write -= direction;
+      }
+    }
+    return tracks;
+  }
+
   // src/engine.js
   var CLASSIC_SHAPES = Object.freeze(["circle", "square", "triangle", "star"]);
   var SHAPES = Object.freeze([...CLASSIC_SHAPES, "heart", "trapezoid"]);
@@ -227,10 +276,13 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, waterline, medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
+    }
+    if (waterline !== void 0 && (!integer(waterline) || waterline < 1 || waterline >= height || shapes.includes("trapezoid"))) {
+      throw new Error("Invalid waterline (requires dry and wet rows, no heavy pieces yet): " + id);
     }
     if (!Array.isArray(track) || track.length && (track.length < 4 || new Set(track).size !== track.length || track.some((cell, i) => !adjacent(level2, cell, track[(i + 1) % track.length])))) {
       throw new Error("Invalid track loop: " + id);
@@ -247,7 +299,7 @@
     if (!Array.isArray(frostedCells) || new Set(frostedCells).size !== frostedCells.length || frostedCells.some((cell) => !integer(cell) || cell < 0 || cell >= width * height)) {
       throw new Error("Invalid frosted cells: " + id);
     }
-    if (!Array.isArray(frostedRefills) || frostedRefills.some((entry) => !entry || typeof entry !== "object" || !integer(entry.col) || entry.col < 0 || entry.col >= width || !integer(entry.index) || entry.index < 0) || new Set(frostedRefills.map(({ col, index }) => col + ":" + index)).size !== frostedRefills.length) {
+    if (!Array.isArray(frostedRefills) || frostedRefills.some((entry) => !entry || typeof entry !== "object" || !integer(entry.col) || entry.col < 0 || entry.col >= width || !integer(entry.index) || entry.index < 0 || !["top", "bottom"].includes(entry.side === void 0 ? "top" : entry.side) || entry.side === "bottom" && !hasWater(level2)) || new Set(frostedRefills.map(({ col, index, side = "top" }) => side + ":" + col + ":" + index)).size !== frostedRefills.length) {
       throw new Error("Invalid frosted refills: " + id);
     }
     if (delivery !== void 0 && (!delivery || typeof delivery !== "object" || !integer(delivery.start) || !integer(delivery.destination) || [delivery.start, delivery.destination].some((cell) => cell < 0 || cell >= width * height) || delivery.start === delivery.destination)) {
@@ -281,6 +333,7 @@
     const hits = /* @__PURE__ */ new Set();
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
       const i = y * width + x, shape = board[i];
+      if (shape === void 0 || shape === null) continue;
       if (squareBlocks && shape === "square" && x + 1 < width && y + 1 < height && board[i + 1] === shape && board[i + width] === shape && board[i + width + 1] === shape) {
         hits.add(i);
         hits.add(i + 1);
@@ -308,7 +361,7 @@
     }
     return null;
   }
-  function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells, delivery, frost, pendingFrost, wellRemaining) {
+  function snapshot({ board, used, remaining, collectionRemaining, moves, breachedCells, delivery, frost, pendingFrost, wellRemaining }) {
     return {
       board: board.slice(),
       used: used.slice(),
@@ -332,9 +385,9 @@
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
     const hasHeavy = shapes.includes("trapezoid");
     const hasFrost2 = Boolean(frostedCells.length || frostedRefills.length);
-    const frostStreams = Array.from({ length: width }, () => /* @__PURE__ */ new Set());
-    for (const { col, index } of frostedRefills) frostStreams[col].add(index);
-    const refillFrostAt = (col, index) => frostStreams[col].has(index);
+    const frostStreams = Array.from({ length: sourceCount(level2) }, () => /* @__PURE__ */ new Set());
+    for (const { col, index, side = "top" } of frostedRefills) frostStreams[refillSource(level2, col, side)].add(index);
+    const refillFrostAt = (source, index) => frostStreams[source].has(index);
     const r = rng(seed), board = [];
     for (let i = 0; i < width * height; i++) {
       const x = i % width, y = Math.floor(i / width);
@@ -342,39 +395,51 @@
         const delta = dx + dy * width;
         return inBounds(x - 2 * dx, y - 2 * dy, width, height) && board[i - delta] === shape && board[i - 2 * delta] === shape;
       }));
+      if (!allowed.length) throw new Error("Seed cannot generate a match-free board at cell " + i + " of " + level2.id);
       board.push(allowed[r() % allowed.length]);
     }
-    const streams = Array.from({ length: width }, (_, col) => ({
+    const streams = Array.from({ length: sourceCount(level2) }, (_, source) => ({
       items: Array.from({ length: 200 }, () => shapes[r() % shapes.length]),
       // A separate continuation, rather than reading another column's prefix.
-      next: rng((seed ^ Math.imul(col + 1, 2654435769) ^ 2246822507) >>> 0)
+      next: rng((seed ^ Math.imul(source + 1, 2654435769) ^ 2246822507) >>> 0)
     }));
-    function refillAt(col, index) {
-      const stream = streams[col];
+    function refillAt(source, index) {
+      const stream = streams[source];
       while (stream.items.length <= index) stream.items.push(shapes[stream.next() % shapes.length]);
       return stream.items[index];
     }
     function start() {
       const remaining = Array(width * height).fill(0);
       for (const { cell, hits } of targets) remaining[cell] = hits;
-      return snapshot(
+      return snapshot({
         board,
-        Array(width).fill(0),
+        used: Array(sourceCount(level2)).fill(0),
         remaining,
-        collections.map((goal) => goal.count),
-        0,
-        protectedCells.length ? /* @__PURE__ */ new Set() : void 0,
-        delivery ? { cell: delivery.start, destination: delivery.destination } : void 0,
-        hasFrost2 ? new Set(frostedCells) : void 0,
-        frostedRefills.length ? frostedRefills.length : void 0,
-        wishwell ? wishwell.wishes.map((w) => w.count) : void 0
-      );
+        collectionRemaining: collections.map((goal) => goal.count),
+        moves: 0,
+        breachedCells: protectedCells.length ? /* @__PURE__ */ new Set() : void 0,
+        delivery: delivery ? { cell: delivery.start, destination: delivery.destination } : void 0,
+        frost: hasFrost2 ? new Set(frostedCells) : void 0,
+        pendingFrost: frostedRefills.length ? frostedRefills.length : void 0,
+        wellRemaining: wishwell ? wishwell.wishes.map((w) => w.count) : void 0
+      });
+    }
+    const terminal = (state2) => solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze;
+    function candidateSwap(state2, i, j, frost) {
+      if (!adjacent(level2, i, j) || state2.board[i] === state2.board[j] || frost && (!frostExposed(level2, frost, i) || !frostExposed(level2, frost, j))) return null;
+      const board2 = state2.board.slice();
+      [board2[i], board2[j]] = [board2[j], board2[i]];
+      const hits = matched(level2, board2);
+      return hits.size || pads.has(i) || pads.has(j) ? { board: board2, hits } : null;
     }
     function step(state2, i, j, { recordWaves = true } = {}) {
-      if (!adjacent(level2, i, j) || solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze || state2.board[i] === state2.board[j]) return null;
+      if (terminal(state2)) return null;
       let frost = hasFrost2 ? new Set(state2.frostedCells) : void 0;
       let pendingFrost = state2.pendingFrost;
-      if (frost && (!frostExposed(level2, frost, i) || !frostExposed(level2, frost, j))) return null;
+      const candidate = candidateSwap(state2, i, j, frost);
+      if (!candidate) return null;
+      const b = candidate.board;
+      let hits = candidate.hits;
       if (frost && frost.has(i) !== frost.has(j)) {
         if (frost.delete(i)) frost.add(j);
         else {
@@ -382,7 +447,7 @@
           frost.add(i);
         }
       }
-      const b = state2.board.slice(), used = state2.used.slice(), remaining = state2.remaining.slice();
+      const used = state2.used.slice(), remaining = state2.remaining.slice();
       const collectionRemaining = state2.collectionRemaining.slice();
       const wellRemaining = wishwell ? state2.wellRemaining.slice() : void 0;
       const breachedCells = protectedCells.length ? new Set(state2.breachedCells) : void 0;
@@ -391,11 +456,20 @@
         if (cargo.cell === i) cargo.cell = j;
         else if (cargo.cell === j) cargo.cell = i;
       }
-      [b[i], b[j]] = [b[j], b[i]];
-      let hits = matched(level2, b);
-      if (!hits.size && !pads.has(i) && !pads.has(j)) return null;
       const moves = state2.moves + 1, waves = [];
-      const swapState = recordWaves && !hits.size ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : void 0;
+      const capture = () => snapshot({
+        board: b,
+        used,
+        remaining,
+        collectionRemaining,
+        moves,
+        breachedCells,
+        delivery: cargo,
+        frost,
+        pendingFrost,
+        wellRemaining
+      });
+      const swapState = recordWaves && !hits.size ? capture() : void 0;
       let waveCount = 0;
       let impactSources;
       let impactWave = false;
@@ -404,7 +478,7 @@
       while (hits.size || advanceTrack || intakePending) {
         if (!hits.size && advanceTrack) {
           advanceTrack = false;
-          const before2 = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : null;
+          const before2 = recordWaves ? capture() : null;
           const carried = track.map((cell) => b[cell]);
           for (const [i2, { to }] of trackSteps.entries()) b[to] = carried[i2];
           if (cargo && trackDest2.has(cargo.cell)) cargo.cell = trackDest2.get(cargo.cell);
@@ -412,7 +486,7 @@
           if (recordWaves) waves.push({
             kind: "track",
             before: before2,
-            after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining),
+            after: capture(),
             hits: /* @__PURE__ */ new Set(),
             targetHits: /* @__PURE__ */ new Set(),
             shifts: trackSteps.map((shift) => ({ ...shift }))
@@ -426,7 +500,7 @@
           hits = /* @__PURE__ */ new Set([wishwell.cell]);
         }
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
-        const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : null;
+        const before = recordWaves ? capture() : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
         let offered;
         if (wellWave) {
@@ -452,26 +526,20 @@
         if (cargo && hits.has(cargo.cell)) cargo.cell = null;
         const fallingHeavy = hasHeavy && !impactWave && !wellWave ? /* @__PURE__ */ new Set() : null;
         const nextFrost = frost ? /* @__PURE__ */ new Set() : void 0;
-        for (let col = 0; col < width; col++) {
-          let write = height - 1;
-          for (let row = height - 1; row >= 0; row--) {
-            const cell = row * width + col;
-            if (!hits.has(cell)) {
-              const landing = write * width + col;
-              if (fallingHeavy && b[cell] === "trapezoid" && write > row && write < height - 1) {
-                fallingHeavy.add(landing);
-              }
-              if (cargo?.cell === cell) cargo.cell = landing;
-              if (frost?.has(cell)) nextFrost.add(landing);
-              b[landing] = b[cell];
-              write--;
-            }
-          }
-          while (write >= 0) {
-            const landing = write-- * width + col, index = used[col]++;
-            b[landing] = refillAt(col, index);
-            if (refillFrostAt(col, index)) {
-              nextFrost.add(landing);
+        const previous = b.slice();
+        const oldCargoCell = cargo?.cell;
+        for (const { from, to } of settlingTracks(level2, hits)) {
+          if (from !== null) {
+            b[to] = previous[from];
+            if (fallingHeavy && previous[from] === "trapezoid" && to > from && to < (height - 1) * width)
+              fallingHeavy.add(to);
+            if (oldCargoCell === from) cargo.cell = to;
+            if (frost?.has(from)) nextFrost.add(to);
+          } else {
+            const source = sourceForCell(level2, to), index = used[source]++;
+            b[to] = refillAt(source, index);
+            if (refillFrostAt(source, index)) {
+              nextFrost.add(to);
               pendingFrost--;
             }
           }
@@ -481,7 +549,7 @@
           before,
           hits,
           targetHits,
-          after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining),
+          after: capture(),
           ...impactWave ? { kind: "impact", impactSources } : wellWave ? { kind: "well", offered } : {}
         });
         wellWave = false;
@@ -495,18 +563,15 @@
           hits = matched(level2, b);
         }
       }
-      return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining), waves, waveCount, ...swapState ? { swapState } : {} };
+      return { state: capture(), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
-      if (solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze) return [];
+      if (terminal(state2)) return [];
       const swaps = [];
       const frost = hasFrost2 ? new Set(state2.frostedCells) : void 0;
       for (let i = 0; i < board.length; i++) {
         for (const j of [i + 1, i + width]) {
-          if (!adjacent(level2, i, j) || state2.board[i] === state2.board[j] || frost && (!frostExposed(level2, frost, i) || !frostExposed(level2, frost, j))) continue;
-          const b = state2.board.slice();
-          [b[i], b[j]] = [b[j], b[i]];
-          if (pads.has(i) || pads.has(j) || matched(level2, b).size) swaps.push([i, j]);
+          if (candidateSwap(state2, i, j, frost)) swaps.push([i, j]);
         }
       }
       return swaps;
@@ -841,6 +906,23 @@
       wishwell: { cell: 14, wishes: [{ shape: "square", count: 2 }, { shape: "star", count: 1 }] },
       medals: { gold: 3, silver: 5, bronze: 9 },
       solution: [[9, 13], [13, 14], [12, 16]]
+    },
+    {
+      // Air falls and water rises toward a fixed surface. Two queued coats
+      // enter from the water edge and must be brought back up to clear.
+      id: "test-24",
+      revision: 1,
+      title: "level 24",
+      width: 4,
+      height: 6,
+      waterline: 3,
+      seed: 89,
+      shapes: [...CLASSIC_SHAPES],
+      targets: [],
+      frostedCells: [9, 10, 12, 13, 14, 15],
+      frostedRefills: [{ col: 1, index: 0, side: "bottom" }, { col: 1, index: 1, side: "bottom" }],
+      medals: { gold: 4, silver: 7, bronze: 12 },
+      solution: [[9, 10], [13, 14], [8, 12], [4, 5]]
     }
   ];
 
@@ -850,23 +932,27 @@
   function createProgress(storage2, levels) {
     const current = new Map(levels.map((level2) => [keyFor(level2), level2]));
     const records = /* @__PURE__ */ new Map();
-    try {
-      const saved = JSON.parse(storage2?.getItem(KEY) ?? "{}");
-      for (const [key, moves] of Object.entries(saved ?? {})) {
-        if (!Number.isSafeInteger(moves) || moves < 1) continue;
-        const level2 = current.get(key);
-        const revision = /^.+@([1-9][0-9]*)$/.exec(key);
-        if (level2 ? medalFor(level2, moves) : revision && Number.isSafeInteger(Number(revision[1]))) {
-          records.set(key, moves);
+    function mergeSaved() {
+      try {
+        const saved = JSON.parse(storage2?.getItem(KEY) ?? "{}");
+        for (const [key, moves] of Object.entries(saved ?? {})) {
+          if (!Number.isSafeInteger(moves) || moves < 1) continue;
+          const level2 = current.get(key);
+          const revision = /^.+@([1-9][0-9]*)$/.exec(key);
+          if (level2 ? medalFor(level2, moves) : revision && Number.isSafeInteger(Number(revision[1]))) {
+            records.set(key, Math.min(records.get(key) ?? Infinity, moves));
+          }
         }
+      } catch {
       }
-    } catch {
     }
+    mergeSaved();
     function best(level2) {
       const key = keyFor(level2);
       return current.has(key) ? records.get(key) ?? null : null;
     }
     function record(level2, moves) {
+      mergeSaved();
       const key = keyFor(level2), config = current.get(key);
       if (!config || !Number.isSafeInteger(moves) || moves < 1 || !medalFor(config, moves) || best(config) !== null && best(config) <= moves) return false;
       records.set(key, moves);
@@ -880,22 +966,6 @@
   }
 
   // src/replay-motion.js
-  function settlingTracks({ width, height }, hits) {
-    const tracks = [];
-    for (let col = 0; col < width; col++) {
-      let row = height - 1;
-      for (let fromRow = height - 1; fromRow >= 0; fromRow--) {
-        const from = fromRow * width + col;
-        if (!hits.has(from)) tracks.push({ from, fromRow, to: row-- * width + col });
-      }
-      const refillCount = row + 1;
-      while (row >= 0) {
-        tracks.push({ from: null, fromRow: row - refillCount, to: row * width + col });
-        row--;
-      }
-    }
-    return tracks;
-  }
   var translate = (x, y) => `translate(${x}px,${y}px)`;
   function playReplayBatch({ board, cells: cells2, width, entries, hidden = [], cue = [], duration, kind }) {
     const animations = [];
@@ -1106,13 +1176,19 @@
   }
   function makeBoard() {
     document.querySelector("main").dataset.tall = String(level.height > level.width + 1);
+    document.querySelector("main").dataset.water = String(hasWater(level));
     $("board").style.setProperty("--columns", level.width);
     $("queues").style.setProperty("--columns", level.width);
+    $("bottom-queues").style.setProperty("--columns", level.width);
     $("board").setAttribute("aria-label", level.width + " by " + level.height + " puzzle board");
     cells = Array.from({ length: level.width * level.height }, (_, i) => {
       const button = element("button", "cell");
       button.type = "button";
       button.dataset.cell = i;
+      if (isUnderwater(level, i)) {
+        button.classList.add("underwater");
+        if (Math.floor(i / level.width) === level.waterline) button.classList.add("water-surface");
+      }
       const shape = element("span", "shape"), count = element("span", "target-count");
       count.setAttribute("aria-hidden", "true");
       button.append(shape, count);
@@ -1148,26 +1224,35 @@
       return { button, shape, count, frostBadge };
     });
     $("board").replaceChildren(...cells.map((cell) => cell.button));
-    const columns = [];
-    upcoming = Array.from({ length: level.width }, (_, col) => {
-      const column = element("div", "queue");
-      column.setAttribute("aria-label", "Column " + (col + 1) + " refill queue, furthest first");
-      columns.push(column);
-      const tiles = Array.from({ length: PREVIEW }, () => {
-        const shape = element("span", "shape");
-        if (!level.frostedRefills?.length) {
-          column.append(shape);
-          return { shape };
-        }
-        const slot = element("span", "queue-slot"), badge = element("span", "queue-frost-badge", "\u2745");
-        badge.setAttribute("aria-hidden", "true");
-        slot.append(shape, badge);
-        column.append(slot);
-        return { shape, slot, badge };
-      });
-      return tiles;
-    });
-    $("queues").replaceChildren(...columns);
+    upcoming = [];
+    function makeQueues(side, container) {
+      const columns = [];
+      for (let col = 0; col < level.width; col++) {
+        const source = refillSource(level, col, side), column = element("div", "queue");
+        column.setAttribute("aria-label", "Column " + (col + 1) + " " + (side === "bottom" ? "water refill queue, nearest first" : "refill queue, furthest first"));
+        columns.push(column);
+        const tiles = Array.from({ length: PREVIEW }, () => {
+          const shape = element("span", "shape");
+          if (!level.frostedRefills?.length) {
+            column.append(shape);
+            return { shape };
+          }
+          const slot = element("span", "queue-slot"), badge = element("span", "queue-frost-badge", "\u2745");
+          badge.setAttribute("aria-hidden", "true");
+          slot.append(shape, badge);
+          column.append(slot);
+          return { shape, slot, badge };
+        });
+        upcoming.push({ source, side, tiles });
+      }
+      container.replaceChildren(...columns);
+    }
+    makeQueues("top", $("queues"));
+    const water = hasWater(level);
+    $("top-queue-caption").textContent = (water ? "Air refills" : "Refills") + " \u2193 Next shape nearest the board (9 shown).";
+    $("bottom-refills").hidden = !water;
+    if (water) makeQueues("bottom", $("bottom-queues"));
+    else $("bottom-queues").replaceChildren();
   }
   function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set(), impactSources = /* @__PURE__ */ new Set()) {
     const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
@@ -1204,15 +1289,15 @@
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
-    upcoming.forEach((column, col) => column.forEach(({ shape: tile, slot, badge }, k) => {
-      const offset = PREVIEW - 1 - k;
-      const index = view.used[col] + offset;
-      const shape = game.refillAt(col, index);
-      const coated = game.refillFrostAt(col, index);
+    upcoming.forEach(({ source, side, tiles }) => tiles.forEach(({ shape: tile, slot, badge }, k) => {
+      const offset = side === "bottom" ? k : PREVIEW - 1 - k;
+      const index = view.used[source] + offset;
+      const shape = game.refillAt(source, index);
+      const coated = game.refillFrostAt(source, index);
       const label = (offset === 0 ? "Next" : "Refill " + (offset + 1)) + ": " + shape + (coated ? ", frost-coated" : "");
       if (slot) {
         slot.classList.toggle("queue-frosted", coated);
@@ -1351,7 +1436,7 @@
       ...track,
       ...pieceAt(track.from === null ? wave.after : wave.before, track.from ?? track.to)
     }));
-    const maxDrop = Math.max(...tracks.map(({ to, fromRow }) => Math.floor(to / level.width) - fromRow));
+    const maxDrop = Math.max(...tracks.map(({ to, fromRow }) => Math.abs(Math.floor(to / level.width) - fromRow)));
     return replayMotion(token, {
       kind: "settle",
       duration: Math.min(680, 300 + maxDrop * 65),
@@ -1390,7 +1475,7 @@
       cascade++;
       say(wave.kind === "well" ? prefix + "Wishwell receives " + wave.offered + "." : prefix + "Cascade " + cascade + " of " + result.waveCount + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
-      if (replayMode || wave.kind === "well" && replayUsesMotion()) {
+      if (replayMode || (wave.kind === "well" || hasWater(level)) && replayUsesMotion()) {
         if (!await animateReplayWave(wave, token, replayMode)) return false;
       } else {
         await pause();
@@ -1433,7 +1518,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -1446,6 +1531,8 @@
       addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble." + (config.targets.some((target) => target.mode === "nearby" && target.hits > 1) ? " Number = bubbles left; at most one per wave." : ""));
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
       addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
+    if (hasWater(config))
+      addRule("water", "Waterline", "Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.");
     if (hasFrost(config))
       addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.");
     if (config.frostedRefills?.length)
@@ -1469,7 +1556,7 @@
     const panel = $("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
-    document.querySelector("main").dataset.complex = String(rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+    document.querySelector("main").dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
     level = LEVELS.find((config) => config.id === id) ?? LEVELS[0];

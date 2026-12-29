@@ -1,0 +1,36 @@
+# Cascade engine contract
+
+Read this before implementing another mechanic or reordering the catalog. The production engine, replay, authoring solver and tests share level definitions; do not implement a second simulation in the UI.
+
+## Source map
+
+- `src/levels.js`: versioned level data. A changed puzzle requires a revision bump. IDs are stable; display numbers are not identities.
+- `src/engine.js`: validation, fixed seed generation, matching, legality, event order, clear effects, identity, and win/loss. A step never mutates its input state.
+- `src/geometry.js`: board geometry and a **pure settling plan**. It produces one source/destination trajectory for every destination, including virtual outside-board rows for new refills. Both the engine and renderer use this plan, as does the one-wave authoring heuristic. Do not reimplement gravity separately.
+- `src/replay-motion.js`: visual overlays and WAAPI motion only; it does not change engine state. `src/app.js` renders recorded snapshots and handles input, replay cancellation, and presentation. `src/progress.js` owns the revision-aware medal store.
+- `tools/solve.js`: exact bounded legal histories. `tools/difficulty.js` and `tools/quality.js`: authoring proxies, not human difficulty. `test/medal-routes.json`: reachable lengths including slower clears.
+
+## Physical state and sources
+
+Cells are row-major indices in a fully occupied rectangular board. Shape strings are not physical identity. Frost and cargo move with the actual piece when swapped, transported, or settled. Layers, bubbles, protection, a flag, swap pads, tracks, wells, and the waterline describe **positions**. State captures are independent snapshots, not references to mutable future arrays or sets.
+
+`used[source]` is an absolute consumed-refill count. Existing levels have one source per column (top indices 0 through width−1). A waterline adds bottom indices width through 2×width−1, with independent fixed streams; it does not reroll the opening or original top-stream prefixes. `refillSource(level,col,side)` maps a schema address to a source index; `sourceForCell` maps a destination. A frost refill is identified by side, column, and absolute index, not by its shape. The top and bottom queues display the next item nearest the board.
+
+`waterline` is the number of air rows (in 1..height−1). Gravity segments are the air half of each column (down) and submerged half (up). Both pack toward the interface without crossing it during gravity; explicit swaps, tracks, and matching may cross it. Segments do not exchange refills. Mixed buoyancy/sinking is deliberately not defined yet; waterline configurations reject trapezoids until that rule is designed. A refill is not the surviving piece it replaces. The engine checks a seed can produce a dense, match-free opening instead of silently inserting an undefined shape.
+
+## One valid move
+
+1. Check terminal state, orthogonal adjacency, different pieces, frost exposure, and initial match or swap pad. `candidateSwap` is the shared legality predicate for `step` and `legalSwaps`. An invalid move consumes neither a turn nor any refill.
+2. Swap pieces and moving identity marks. Resolve the union of matching runs. Each ordinary clear counts each position once and can trigger one simultaneous heavy impact sub-wave. Impact settling is not another ordinary match; subsequent actual matches may trigger weight.
+3. If present, advance the track exactly once after all initial clears settle, then resolve any resulting matches/impacts. Track motion does not consume refills.
+4. If present, the Wishwell eats the single settled occupant exactly once. Normal clear effects apply; only this event counts toward the well menu, and it does not directly trigger heavy impact. Resolve resulting ordinary matches/impacts without another track advance or intake.
+5. Check terminal outcome only after the full move settles. Even a temporarily satisfied goal can be lost in a later wave. A nonmatching pad move has a recorded post-swap snapshot even when no clear wave exists.
+
+Clear waves remove exactly their hit-set, then apply the same settling plan to survivors, refills, frost and cargo. Replay can omit animation or cancel it without changing this outcome. `recordWaves:false` omits presentation snapshots, not any simulation.
+
+## Adding a feature safely
+
+- Decide what belongs to identity vs position, and name a deterministic phase if required. Specify interaction with gravity, tracks, frost, cargo, wishwell and protection rather than assuming a generic clear.
+- Keep it opt-in; don't change seed generation/refill order or old puzzles invisibly. Reject undefined combinations explicitly instead of inventing conflicting behavior.
+- Build the smallest puzzle that makes the new rule earn its place. Check optimal histories and slower medal witnesses; use ablation where it isolates a genuine effect.
+- Add a focused test for the mechanism, invalid configurations, recorded vs fast-state equality, and meaningful combinations. Independent geometry/identity oracles and fixed-walk invariants catch drift that comparing the shared engine with itself cannot. Run `npm run build && npm run check` and test the generated HTML in a real browser, including cancellation and reduced motion.

@@ -1,4 +1,6 @@
 // Pure, deterministic rules. No UI, timers, persistence or ambient randomness.
+import {hasWater,refillSource,sourceCount,sourceForCell,settlingTracks} from './geometry.js';
+
 // Never extend CLASSIC_SHAPES: an existing palette is part of its seed.
 export const CLASSIC_SHAPES = Object.freeze(['circle','square','triangle','star']);
 export const SHAPES = Object.freeze([...CLASSIC_SHAPES,'heart','trapezoid']);
@@ -16,7 +18,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, waterline, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -25,6 +27,11 @@ export function validateLevel(level) {
       shapes.some(shape => !SHAPES.includes(shape)) || typeof squareBlocks !== 'boolean' ||
       (squareBlocks && !shapes.includes('square'))) {
     throw new Error('Invalid level geometry, seed or palette: ' + id);
+  }
+  // Fixed air/water segments settle toward the interface. Heavy sinking
+  // within water is a different mechanic and deliberately not implicit.
+  if (waterline !== undefined && (!integer(waterline) || waterline < 1 || waterline >= height || shapes.includes('trapezoid'))) {
+    throw new Error('Invalid waterline (requires dry and wet rows, no heavy pieces yet): ' + id);
   }
   // A track is an ordered, closed, orthogonally adjacent loop of distinct cells.
   if (!Array.isArray(track) || (track.length && (track.length < 4 ||
@@ -52,12 +59,13 @@ export function validateLevel(level) {
     throw new Error('Invalid frosted cells: ' + id);
   }
   // Queued frost is attached to a particular future physical piece. The
-  // index is zero-based in that column's immutable refill stream.
+  // index is zero-based in the chosen top/bottom immutable refill stream.
   if (!Array.isArray(frostedRefills) ||
       frostedRefills.some(entry => !entry || typeof entry !== 'object' ||
         !integer(entry.col) || entry.col < 0 || entry.col >= width ||
-        !integer(entry.index) || entry.index < 0) ||
-      new Set(frostedRefills.map(({col,index})=>col+':'+index)).size !== frostedRefills.length) {
+        !integer(entry.index) || entry.index < 0 ||
+        !['top','bottom'].includes(entry.side===undefined?'top':entry.side) || (entry.side==='bottom'&&!hasWater(level))) ||
+      new Set(frostedRefills.map(({col,index,side='top'})=>side+':'+col+':'+index)).size !== frostedRefills.length) {
     throw new Error('Invalid frosted refills: ' + id);
   }
   if (delivery !== undefined && (!delivery || typeof delivery !== 'object' ||
@@ -116,6 +124,7 @@ export function matched({width,height,squareBlocks = false}, board) {
   const hits = new Set();
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x, shape = board[i];
+    if(shape===undefined||shape===null)continue;
     // Square blocks use the same simultaneous union as rows and columns.
     // Overlapping 2×2 blocks or straight runs clear each piece once.
     if (squareBlocks && shape === 'square' && x+1 < width && y+1 < height &&
@@ -146,7 +155,7 @@ export function medalFor(level, moves) {
   return null;
 }
 
-function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells, delivery, frost, pendingFrost, wellRemaining) {
+function snapshot({board,used,remaining,collectionRemaining,moves,breachedCells,delivery,frost,pendingFrost,wellRemaining}) {
   return {board: board.slice(), used: used.slice(), remaining: remaining.slice(), collectionRemaining: collectionRemaining.slice(), moves,
     ...(breachedCells ? {breachedCells: [...breachedCells]} : {}),
     ...(delivery ? {delivery: {...delivery}} : {}),
@@ -168,9 +177,9 @@ export function createGame(level) {
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
   const hasHeavy = shapes.includes('trapezoid');
   const hasFrost = Boolean(frostedCells.length || frostedRefills.length);
-  const frostStreams=Array.from({length:width},()=>new Set());
-  for(const {col,index} of frostedRefills)frostStreams[col].add(index);
-  const refillFrostAt=(col,index)=>frostStreams[col].has(index);
+  const frostStreams=Array.from({length:sourceCount(level)},()=>new Set());
+  for(const {col,index,side='top'} of frostedRefills)frostStreams[refillSource(level,col,side)].add(index);
+  const refillFrostAt=(source,index)=>frostStreams[source].has(index);
   const r = rng(seed), board = [];
   for (let i = 0; i < width * height; i++) {
     const x = i % width, y = Math.floor(i / width);
@@ -180,38 +189,56 @@ export function createGame(level) {
       return inBounds(x-2*dx,y-2*dy,width,height) &&
         board[i-delta] === shape && board[i-2*delta] === shape;
     }));
+    if(!allowed.length)throw new Error('Seed cannot generate a match-free board at cell '+i+' of '+level.id);
     board.push(allowed[r() % allowed.length]);
   }
-  const streams = Array.from({length:width}, (_, col) => ({
+  const streams = Array.from({length:sourceCount(level)}, (_, source) => ({
     items: Array.from({length:200}, () => shapes[r() % shapes.length]),
     // A separate continuation, rather than reading another column's prefix.
-    next: rng((seed ^ Math.imul(col + 1, 0x9e3779b9) ^ 0x85ebca6b) >>> 0),
+    next: rng((seed ^ Math.imul(source + 1, 0x9e3779b9) ^ 0x85ebca6b) >>> 0),
   }));
-  function refillAt(col, index) {
-    const stream = streams[col];
+  function refillAt(source, index) {
+    const stream = streams[source];
     while (stream.items.length <= index) stream.items.push(shapes[stream.next() % shapes.length]);
     return stream.items[index];
   }
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return snapshot(board, Array(width).fill(0), remaining, collections.map(goal => goal.count), 0, protectedCells.length ? new Set() : undefined,
-      delivery ? {cell:delivery.start,destination:delivery.destination} : undefined,
-      hasFrost ? new Set(frostedCells) : undefined,
-      frostedRefills.length ? frostedRefills.length : undefined,
-      wishwell ? wishwell.wishes.map(w=>w.count) : undefined);
+    return snapshot({
+      board,used:Array(sourceCount(level)).fill(0),remaining,
+      collectionRemaining:collections.map(goal=>goal.count),moves:0,
+      breachedCells:protectedCells.length?new Set():undefined,
+      delivery:delivery?{cell:delivery.start,destination:delivery.destination}:undefined,
+      frost:hasFrost?new Set(frostedCells):undefined,
+      pendingFrost:frostedRefills.length?frostedRefills.length:undefined,
+      wellRemaining:wishwell?wishwell.wishes.map(w=>w.count):undefined,
+    });
+  }
+  const terminal = state => solved(state) || failed(state) || state.moves >= level.medals.bronze;
+  // The exact same legality test serves the player, solver and authoring
+  // tools. Nothing outside this check can introduce a match requirement.
+  function candidateSwap(state,i,j,frost){
+    if(!adjacent(level,i,j)||state.board[i]===state.board[j]||
+       (frost&&(!frostExposed(level,frost,i)||!frostExposed(level,frost,j))))return null;
+    const board=state.board.slice();
+    [board[i],board[j]]=[board[j],board[i]];
+    const hits=matched(level,board);
+    return hits.size||pads.has(i)||pads.has(j)?{board,hits}:null;
   }
   function step(state, i, j, {recordWaves = true} = {}) {
-    if (!adjacent(level, i, j) || solved(state) || failed(state) || state.moves >= level.medals.bronze ||
-        state.board[i] === state.board[j]) return null;
+    if(terminal(state))return null;
     let frost = hasFrost ? new Set(state.frostedCells) : undefined;
     let pendingFrost=state.pendingFrost;
-    if (frost && (!frostExposed(level,frost,i) || !frostExposed(level,frost,j))) return null;
+    const candidate=candidateSwap(state,i,j,frost);
+    if(!candidate)return null;
+    const b=candidate.board;
+    let hits=candidate.hits;
     if (frost && frost.has(i) !== frost.has(j)) {
       if (frost.delete(i)) frost.add(j);
       else { frost.delete(j); frost.add(i); }
     }
-    const b = state.board.slice(), used = state.used.slice(), remaining = state.remaining.slice();
+    const used = state.used.slice(), remaining = state.remaining.slice();
     const collectionRemaining = state.collectionRemaining.slice();
     const wellRemaining = wishwell ? state.wellRemaining.slice() : undefined;
     const breachedCells = protectedCells.length ? new Set(state.breachedCells) : undefined;
@@ -222,14 +249,13 @@ export function createGame(level) {
       if (cargo.cell === i) cargo.cell = j;
       else if (cargo.cell === j) cargo.cell = i;
     }
-    [b[i],b[j]] = [b[j],b[i]];
-    let hits = matched(level,b);
-    if (!hits.size && !pads.has(i) && !pads.has(j)) return null;
     const moves = state.moves + 1, waves = [];
+    const capture=()=>snapshot({board:b,used,remaining,collectionRemaining,moves,
+      breachedCells,delivery:cargo,frost,pendingFrost,wellRemaining});
     // A legitimate nonmatching swap needs a post-swap snapshot for replay
     // even when the first clear (or any clear) does not exist.
     const swapState = recordWaves && !hits.size
-      ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining)
+      ? capture()
       : undefined;
     let waveCount = 0;
     // Each match wave can have one simultaneous impact sub-wave. Resolve
@@ -245,12 +271,12 @@ export function createGame(level) {
         // A track transports physical pieces simultaneously, not positional
         // terrain. It neither clears nor consumes refills nor triggers weight.
         advanceTrack = false;
-        const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining) : null;
+        const before = recordWaves ? capture() : null;
         const carried = track.map(cell=>b[cell]);
         for (const [i,{to}] of trackSteps.entries()) b[to] = carried[i];
         if (cargo && trackDest.has(cargo.cell)) cargo.cell = trackDest.get(cargo.cell);
         if (frost) frost = new Set([...frost].map(cell=>trackDest.get(cell) ?? cell));
-        if (recordWaves) waves.push({kind:'track',before,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining),
+        if (recordWaves) waves.push({kind:'track',before,after:capture(),
           hits:new Set(),targetHits:new Set(),shifts:trackSteps.map(shift=>({...shift}))});
         hits = matched(level,b);
         continue;
@@ -265,7 +291,7 @@ export function createGame(level) {
       }
       // A safety error is preferable to silently changing a published seed.
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
-      const before = recordWaves ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining) : null;
+      const before = recordWaves ? capture() : null;
       const targetHits = recordWaves ? new Set() : null;
       let offered;
       if (wellWave) {
@@ -299,34 +325,29 @@ export function createGame(level) {
       // Carry surviving coatings; a designated refill arrives coated.
       // Read from the old set and write to a new one, independent of scan order.
       const nextFrost = frost ? new Set() : undefined;
-      for (let col = 0; col < width; col++) {
-        let write = height - 1;
-        for (let row = height - 1; row >= 0; row--) {
-          const cell = row * width + col;
-          if (!hits.has(cell)) {
-            const landing = write * width + col;
-            // Original row < destination row means this existing piece
-            // actually fell. A bottom-row landing has nothing below it.
-            if (fallingHeavy && b[cell] === 'trapezoid' && write > row && write < height - 1) {
-              fallingHeavy.add(landing);
-            }
-            if (cargo?.cell === cell) cargo.cell = landing;
-            if (frost?.has(cell)) nextFrost.add(landing);
-            b[landing] = b[cell];
-            write--;
-          }
-        }
-        while (write >= 0) {
-          const landing=write-- * width + col,index=used[col]++;
-          b[landing]=refillAt(col,index);
-          if (refillFrostAt(col,index)) {
-            nextFrost.add(landing);
+      // One pure geometry plan supplies the same survivors/refills used
+      // by replay and the heuristic. Read old pieces before writing any
+      // landing, so correctness does not depend on write order.
+      const previous = b.slice();
+      const oldCargoCell = cargo?.cell;
+      for(const {from,to} of settlingTracks(level,hits)){
+        if(from!==null){
+          b[to]=previous[from];
+          if(fallingHeavy && previous[from]==='trapezoid' && to>from && to<(height-1)*width)
+            fallingHeavy.add(to);
+          if(oldCargoCell===from)cargo.cell=to;
+          if(frost?.has(from))nextFrost.add(to);
+        }else{
+          const source=sourceForCell(level,to),index=used[source]++;
+          b[to]=refillAt(source,index);
+          if(refillFrostAt(source,index)){
+            nextFrost.add(to);
             pendingFrost--;
           }
         }
       }
       frost = nextFrost;
-      if (recordWaves) waves.push({before,hits,targetHits,after:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining),
+      if (recordWaves) waves.push({before,hits,targetHits,after:capture(),
         ...(impactWave ? {kind:'impact',impactSources} : wellWave ? {kind:'well',offered} : {})});
       wellWave = false;
       if (fallingHeavy?.size) {
@@ -339,19 +360,15 @@ export function createGame(level) {
         hits = matched(level,b);
       }
     }
-    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost,wellRemaining),waves,waveCount,...(swapState ? {swapState} : {})};
+    return {state:capture(),waves,waveCount,...(swapState ? {swapState} : {})};
   }
   function legalSwaps(state) {
-    if (solved(state) || failed(state) || state.moves >= level.medals.bronze) return [];
+    if(terminal(state))return [];
     const swaps = [];
     const frost = hasFrost ? new Set(state.frostedCells) : undefined;
     for (let i = 0; i < board.length; i++) {
       for (const j of [i+1,i+width]) {
-        if (!adjacent(level,i,j) || state.board[i] === state.board[j] ||
-            (frost && (!frostExposed(level,frost,i) || !frostExposed(level,frost,j)))) continue;
-        const b = state.board.slice();
-        [b[i],b[j]] = [b[j],b[i]];
-        if (pads.has(i) || pads.has(j) || matched(level,b).size) swaps.push([i,j]);
+        if(candidateSwap(state,i,j,frost))swaps.push([i,j]);
       }
     }
     return swaps;
