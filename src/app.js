@@ -18,7 +18,7 @@ for (const config of LEVELS) {
   ids.add(config.id);
 }
 
-let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest;
+let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest, freeSwapSet;
 let selected = -1, busy = false, dead = false, turn = 0;
 let replay = null, activeMotion = null;
 const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
@@ -100,6 +100,12 @@ function makeBoard() {
       badge.setAttribute('aria-hidden','true');
       button.append(badge);
     }
+    if (freeSwapSet.has(i)) {
+      button.classList.add('swap-pad');
+      const badge=element('span','swap-pad-badge','↔');
+      badge.setAttribute('aria-hidden','true');
+      button.append(badge);
+    }
     if (level.delivery?.destination === i) {
       const flag = element('span','destination-flag','⚑');
       flag.setAttribute('aria-hidden','true');
@@ -174,6 +180,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       (remaining ? ', '+remaining+' '+(nearby ? (remaining === 1 ? 'bubble' : 'bubbles') : (remaining === 1 ? 'layer' : 'layers'))+' left' : '')+
       (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
       (trackDest.has(i) ? ', track moves '+trackDirection(i,trackDest.get(i))[1] : '')+
+      (freeSwapSet.has(i) ? ', swap pad: match not required' : '')+
       (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
@@ -272,18 +279,27 @@ async function replayMotion(token, options, replayMode = true) {
   if (activeMotion === batch) activeMotion = null;
   return token === turn && (!replayMode || Boolean(replay));
 }
-async function animateReplaySwap(result, pair, token) {
-  if (!replayUsesMotion()) return replayWait(token,REPLAY_CUE);
-  if (!await replayMotion(token,{cue:pair,duration:420})) return false;
+async function animateSwapPieces(result, pair, token, replayMode) {
   const [i,j] = pair;
-  // Draw the post-swap snapshot with just the moving pieces covered.
-  // Their overlays travel from the pre-swap positions; the stationary
-  // layers, bubbles, protection and flag never move.
-  draw(result.waves[0].before);
-  return replayMotion(token,{kind:'swap',duration:420,hidden:pair,entries:[
+  // Matching swaps have a first wave. Nonmatching pad swaps have an
+  // explicit post-swap snapshot instead, including cargo/frost identities.
+  draw(result.swapState ?? result.waves[0].before);
+  return replayMotion(token,{kind:'swap',duration:replayMode ? 420 : 200,hidden:pair,entries:[
     {from:i,to:j,...pieceAt(state,i)},
     {from:j,to:i,...pieceAt(state,j)}
-  ]});
+  ]},replayMode);
+}
+async function animateReplaySwap(result, pair, token) {
+  if (!replayUsesMotion()) {
+    if (!await replayWait(token,REPLAY_CUE)) return false;
+    if (result.swapState) {
+      draw(result.swapState);
+      return replayWait(token,REPLAY_PHASE);
+    }
+    return true;
+  }
+  if (!await replayMotion(token,{cue:pair,duration:420})) return false;
+  return animateSwapPieces(result,pair,token,true);
 }
 async function animateReplayWave(wave, token) {
   if (!replayUsesMotion()) {
@@ -383,7 +399,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -410,6 +426,8 @@ function renderSpecialRules(config) {
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
   if (config.track?.length)
     addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move' + (config.delivery ? '; cargo rides along.' : '.'));
+  if (config.freeSwapCells?.length)
+    addRule('swap-pad','Swap pad','Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.');
   if (config.squareBlocks)
     addRule('square','Square','Still match 3+ in a row or column. A complete 2×2 block of squares also matches.');
   const panel = $('special-rules');
@@ -423,6 +441,7 @@ function selectLevel(id) {
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   protectedSet = new Set(level.protectedCells ?? []);
+  freeSwapSet = new Set(level.freeSwapCells ?? []);
   const track=level.track ?? [];
   trackDest=new Map(track.map((from,i)=>[from,track[(i+1)%track.length]]));
   $('level-title').textContent = level.title;
@@ -474,8 +493,9 @@ async function choose(i) {
     draw();
     return;
   }
+  const pair = [selected,i];
   let result;
-  try { result = game.step(state,selected,i); }
+  try { result = game.step(state,...pair); }
   catch (error) {
     selected = -1;
     draw();
@@ -485,13 +505,21 @@ async function choose(i) {
   }
   selected = -1;
   if (!result) {
-    say('No match. Move not counted.');
+    say(freeSwapSet.size && state.board[pair[0]] === state.board[pair[1]] ? 'Choose two different shapes. Move not counted.' : 'No match. Move not counted.');
     draw();
     return;
   }
   const token = ++turn;
   busy = true;
   renderReplayControls();
+  if (result.swapState) {
+    say('Swap pad: no match required.');
+    if (replayUsesMotion()) {
+      if (!await animateSwapPieces(result,pair,token,false)) return;
+    } else {
+      draw(result.swapState);
+    }
+  }
   if (!await animateWaves(result,token)) return;
   state = result.state;
   busy = false;
@@ -514,7 +542,7 @@ async function choose(i) {
     dead = true;
     say('No legal moves left. Reset to try again.');
   } else {
-    say(result.waveCount+' '+(result.waveCount === 1 ? 'cascade' : 'cascades')+'. Select your next swap.');
+    say(result.waveCount ? result.waveCount+' '+(result.waveCount === 1 ? 'cascade' : 'cascades')+'. Select your next swap.' : 'Swap pad move counted. Select your next swap.');
   }
   draw();
 }

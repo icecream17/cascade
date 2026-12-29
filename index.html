@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1;--swap-pad:#3354a5;--swap-pad-tile:#dce5fa}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e;--swap-pad:#a8bdff;--swap-pad-tile:#30395b}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -17,6 +17,9 @@
   .cell{aspect-ratio:1;display:grid;place-items:center;background:var(--tile);border:1px solid var(--edge);border-radius:5px;position:relative;padding:0;cursor:pointer;min-width:0}
   .cell.track:not(.frosted){background:var(--track-tile)}
   .track-badge{position:absolute;right:3px;bottom:3px;width:18px;height:18px;display:grid;place-items:center;border-radius:3px;background:var(--track);color:var(--surface);font-size:16px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
+  .cell.swap-pad:not(.frosted):not(.track){background:var(--swap-pad-tile)}
+  .swap-pad-badge{position:absolute;left:3px;top:3px;width:18px;height:18px;display:grid;place-items:center;border:1px solid var(--swap-pad);border-radius:3px;background:var(--swap-pad);color:var(--surface);font-size:18px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
+  .cell.swap-pad.destination .destination-flag{left:50%;transform:translateX(-50%)}
   .cell.protected{box-shadow:inset 0 0 0 2px var(--protect)}
   .cell.protected .target-count{background:var(--protect);font-size:10px}
   .cell.protected.breached{box-shadow:inset 0 0 0 2px var(--error)}
@@ -85,6 +88,7 @@
   .rule-row[data-rule="square"] .rule-icon{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
   .rule-row[data-rule="square"] .rule-icon .shape{width:100%}
   .rule-row[data-rule="track"] .rule-icon{border:1px solid var(--track);background:var(--track-tile);color:var(--track);font-size:20px;border-radius:4px}
+  .rule-row[data-rule="swap-pad"] .rule-icon{border:1px solid var(--swap-pad);background:var(--swap-pad);color:var(--surface);font-size:18px;border-radius:3px}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -214,13 +218,16 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
     }
     if (!Array.isArray(track) || track.length && (track.length < 4 || new Set(track).size !== track.length || track.some((cell, i) => !adjacent(level2, cell, track[(i + 1) % track.length])))) {
       throw new Error("Invalid track loop: " + id);
+    }
+    if (!Array.isArray(freeSwapCells) || new Set(freeSwapCells).size !== freeSwapCells.length || freeSwapCells.some((cell) => !integer(cell) || cell < 0 || cell >= width * height)) {
+      throw new Error("Invalid free-swap cells: " + id);
     }
     if (!Array.isArray(targets) || new Set(targets.map((target) => target.cell)).size !== targets.length || targets.some(({ cell, hits, mode = "exact" }) => !integer(cell) || cell < 0 || cell >= width * height || !integer(hits) || hits < 1 || !["exact", "nearby"].includes(mode))) {
       throw new Error("Invalid level targets: " + id);
@@ -304,7 +311,8 @@
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [] } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [] } = level2;
+    const pads = new Set(freeSwapCells);
     const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
     const trackDest2 = new Map(trackSteps.map(({ from, to }) => [from, to]));
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
@@ -369,8 +377,9 @@
       }
       [b[i], b[j]] = [b[j], b[i]];
       let hits = matched(level2, b);
-      if (!hits.size) return null;
+      if (!hits.size && !pads.has(i) && !pads.has(j)) return null;
       const moves = state2.moves + 1, waves = [];
+      const swapState = recordWaves && !hits.size ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : void 0;
       let waveCount = 0;
       let impactSources;
       let impactWave = false;
@@ -457,7 +466,7 @@
           hits = matched(level2, b);
         }
       }
-      return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost), waves, waveCount };
+      return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
       if (solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze) return [];
@@ -468,7 +477,7 @@
           if (!adjacent(level2, i, j) || state2.board[i] === state2.board[j] || frost && (!frostExposed(level2, frost, i) || !frostExposed(level2, frost, j))) continue;
           const b = state2.board.slice();
           [b[i], b[j]] = [b[j], b[i]];
-          if (matched(level2, b).size) swaps.push([i, j]);
+          if (pads.has(i) || pads.has(j) || matched(level2, b).size) swaps.push([i, j]);
         }
       }
       return swaps;
@@ -744,6 +753,20 @@
       protectedCells: [9],
       medals: { gold: 5, silver: 8, bronze: 12 },
       solution: [[2, 3], [4, 5], [13, 17], [11, 15], [18, 19]]
+    },
+    {
+      // A swap pad makes a nonmatching preparatory swap possible.
+      id: "test-20",
+      revision: 1,
+      title: "level 20",
+      width: 4,
+      height: 4,
+      seed: 147,
+      shapes: [...CLASSIC_SHAPES],
+      freeSwapCells: [10],
+      targets: [{ cell: 3, hits: 1 }, { cell: 12, hits: 2 }],
+      medals: { gold: 4, silver: 7, bronze: 12 },
+      solution: [[9, 10], [8, 9], [0, 4], [9, 13]]
     }
   ];
 
@@ -921,6 +944,7 @@
   var protectedSet;
   var collectionNodes;
   var trackDest;
+  var freeSwapSet;
   var selected = -1;
   var busy = false;
   var dead = false;
@@ -1004,6 +1028,12 @@
         badge.setAttribute("aria-hidden", "true");
         button.append(badge);
       }
+      if (freeSwapSet.has(i)) {
+        button.classList.add("swap-pad");
+        const badge = element("span", "swap-pad-badge", "\u2194");
+        badge.setAttribute("aria-hidden", "true");
+        button.append(badge);
+      }
       if (level.delivery?.destination === i) {
         const flag = element("span", "destination-flag", "\u2691");
         flag.setAttribute("aria-hidden", "true");
@@ -1073,7 +1103,7 @@
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -1173,15 +1203,25 @@
     if (activeMotion === batch) activeMotion = null;
     return token === turn && (!replayMode || Boolean(replay));
   }
-  async function animateReplaySwap(result, pair, token) {
-    if (!replayUsesMotion()) return replayWait(token, REPLAY_CUE);
-    if (!await replayMotion(token, { cue: pair, duration: 420 })) return false;
+  async function animateSwapPieces(result, pair, token, replayMode) {
     const [i, j] = pair;
-    draw(result.waves[0].before);
-    return replayMotion(token, { kind: "swap", duration: 420, hidden: pair, entries: [
+    draw(result.swapState ?? result.waves[0].before);
+    return replayMotion(token, { kind: "swap", duration: replayMode ? 420 : 200, hidden: pair, entries: [
       { from: i, to: j, ...pieceAt(state, i) },
       { from: j, to: i, ...pieceAt(state, j) }
-    ] });
+    ] }, replayMode);
+  }
+  async function animateReplaySwap(result, pair, token) {
+    if (!replayUsesMotion()) {
+      if (!await replayWait(token, REPLAY_CUE)) return false;
+      if (result.swapState) {
+        draw(result.swapState);
+        return replayWait(token, REPLAY_PHASE);
+      }
+      return true;
+    }
+    if (!await replayMotion(token, { cue: pair, duration: 420 })) return false;
+    return animateSwapPieces(result, pair, token, true);
   }
   async function animateReplayWave(wave, token) {
     if (!replayUsesMotion()) {
@@ -1285,7 +1325,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -1312,6 +1352,8 @@
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
     if (config.track?.length)
       addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move" + (config.delivery ? "; cargo rides along." : "."));
+    if (config.freeSwapCells?.length)
+      addRule("swap-pad", "Swap pad", "Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.");
     if (config.squareBlocks)
       addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
     const panel = $("special-rules");
@@ -1324,6 +1366,7 @@
     game = createGame(level);
     targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     protectedSet = new Set(level.protectedCells ?? []);
+    freeSwapSet = new Set(level.freeSwapCells ?? []);
     const track = level.track ?? [];
     trackDest = new Map(track.map((from, i) => [from, track[(i + 1) % track.length]]));
     $("level-title").textContent = level.title;
@@ -1370,9 +1413,10 @@
       draw();
       return;
     }
+    const pair = [selected, i];
     let result;
     try {
-      result = game.step(state, selected, i);
+      result = game.step(state, ...pair);
     } catch (error) {
       selected = -1;
       draw();
@@ -1382,13 +1426,21 @@
     }
     selected = -1;
     if (!result) {
-      say("No match. Move not counted.");
+      say(freeSwapSet.size && state.board[pair[0]] === state.board[pair[1]] ? "Choose two different shapes. Move not counted." : "No match. Move not counted.");
       draw();
       return;
     }
     const token = ++turn;
     busy = true;
     renderReplayControls();
+    if (result.swapState) {
+      say("Swap pad: no match required.");
+      if (replayUsesMotion()) {
+        if (!await animateSwapPieces(result, pair, token, false)) return;
+      } else {
+        draw(result.swapState);
+      }
+    }
     if (!await animateWaves(result, token)) return;
     state = result.state;
     busy = false;
@@ -1411,7 +1463,7 @@
       dead = true;
       say("No legal moves left. Reset to try again.");
     } else {
-      say(result.waveCount + " " + (result.waveCount === 1 ? "cascade" : "cascades") + ". Select your next swap.");
+      say(result.waveCount ? result.waveCount + " " + (result.waveCount === 1 ? "cascade" : "cascades") + ". Select your next swap." : "Swap pad move counted. Select your next swap.");
     }
     draw();
   }

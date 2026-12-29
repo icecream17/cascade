@@ -16,7 +16,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -31,6 +31,12 @@ export function validateLevel(level) {
       new Set(track).size !== track.length ||
       track.some((cell,i) => !adjacent(level,cell,track[(i+1)%track.length]))))) {
     throw new Error('Invalid track loop: ' + id);
+  }
+  // Swap pads are stationary positions, not special pieces. Either endpoint
+  // may be a pad; all ordinary movement restrictions still apply.
+  if (!Array.isArray(freeSwapCells) || new Set(freeSwapCells).size !== freeSwapCells.length ||
+      freeSwapCells.some(cell => !integer(cell) || cell < 0 || cell >= width * height)) {
+    throw new Error('Invalid free-swap cells: ' + id);
   }
   if (!Array.isArray(targets) ||
       new Set(targets.map(target => target.cell)).size !== targets.length ||
@@ -145,7 +151,8 @@ function snapshot(board, used, remaining, collectionRemaining, moves, breachedCe
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = []} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = []} = level;
+  const pads = new Set(freeSwapCells);
   const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
   const trackDest = new Map(trackSteps.map(({from,to})=>[from,to]));
   const collectionIndex = new Map(collections.map(({shape},i) => [shape,i]));
@@ -205,8 +212,13 @@ export function createGame(level) {
     }
     [b[i],b[j]] = [b[j],b[i]];
     let hits = matched(level,b);
-    if (!hits.size) return null;
+    if (!hits.size && !pads.has(i) && !pads.has(j)) return null;
     const moves = state.moves + 1, waves = [];
+    // A legitimate nonmatching swap needs a post-swap snapshot for replay
+    // even when the first clear (or any clear) does not exist.
+    const swapState = recordWaves && !hits.size
+      ? snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost)
+      : undefined;
     let waveCount = 0;
     // Each match wave can have one simultaneous impact sub-wave. Resolve
     // those impacts before detecting new matches. Impact settling itself
@@ -299,7 +311,7 @@ export function createGame(level) {
         hits = matched(level,b);
       }
     }
-    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost),waves,waveCount};
+    return {state:snapshot(b,used,remaining,collectionRemaining,moves,breachedCells,cargo,frost,pendingFrost),waves,waveCount,...(swapState ? {swapState} : {})};
   }
   function legalSwaps(state) {
     if (solved(state) || failed(state) || state.moves >= level.medals.bronze) return [];
@@ -311,7 +323,7 @@ export function createGame(level) {
             (frost && (!frostExposed(level,frost,i) || !frostExposed(level,frost,j)))) continue;
         const b = state.board.slice();
         [b[i],b[j]] = [b[j],b[i]];
-        if (matched(level,b).size) swaps.push([i,j]);
+        if (pads.has(i) || pads.has(j) || matched(level,b).size) swaps.push([i,j]);
       }
     }
     return swaps;

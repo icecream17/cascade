@@ -165,4 +165,13 @@ export const LEVELS = [
     medals: {gold:5,silver:8,bronze:12},
     solution: [[2,3],[4,5],[13,17],[11,15],[18,19]],
   },
+  {
+    // A swap pad makes a nonmatching preparatory swap possible.
+    id: 'test-20', revision: 1, title: 'level 20',
+    width: 4, height: 4, seed: 147, shapes: [...CLASSIC_SHAPES],
+    freeSwapCells: [10],
+    targets: [{cell:3,hits:1},{cell:12,hits:2}],
+    medals: {gold:4,silver:7,bronze:12},
+    solution: [[9,10],[8,9],[0,4],[9,13]],
+  },
 ];

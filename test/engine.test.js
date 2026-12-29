@@ -1181,3 +1181,73 @@ test('level 19 makes the track a readable hazard and a helpful tool',()=>{
   assert(search({...level,track:[]},5,{keepWins:0}).counts.every(c=>!c.winning));
   assert.deepEqual(play(level,level.solution),state);
 });
+
+test('swap pads allow local nonmatching swaps, unchanged goals and no phantom refills',()=>{
+  const level=LEVELS.find(l=>l.id==='test-20'),off={...level,freeSwapCells:[]};
+  for(const freeSwapCells of [null,{},[10,10],[-1],[16],[1.5],['10']]){
+    assert.throws(()=>validateLevel({...level,freeSwapCells}),/Invalid free-swap cells/);
+  }
+  const game=createGame(level),plain=createGame(off),initial=game.start();
+  assert.deepEqual(initial,plain.start());
+  for(let c=0;c<4;c++)for(let i=0;i<250;i++)assert.equal(game.refillAt(c,i),plain.refillAt(c,i));
+  const pads=game.legalSwaps(initial),old=plain.legalSwaps(initial);
+  assert.equal(pads.length,8);assert.equal(old.length,5);
+  for(const m of old)assert.deepEqual(game.step(initial,...m),plain.step(initial,...m));
+  const [i,j]=level.solution[0];
+  assert.equal(plain.step(initial,i,j),null);
+  const result=game.step(initial,i,j),expected=structuredClone(initial);
+  [expected.board[i],expected.board[j]]=[expected.board[j],expected.board[i]];
+  expected.moves++;
+  assert.equal(result.waveCount,0);
+  assert.deepEqual(result.waves,[]);
+  assert.deepEqual(result.swapState,expected);
+  assert.deepEqual(result.state,expected);
+  assert.deepEqual(game.step(initial,i,j,{recordWaves:false}),{state:expected,waves:[],waveCount:0});
+  const back=game.step(result.state,j,i);
+  assert.deepEqual(back.state,{...initial,moves:2});
+  assert.equal(game.step(initial,0,1),plain.step(initial,0,1));
+  assert.equal(game.step(initial,10,0),null);
+  const equal=structuredClone(initial);equal.board[9]=equal.board[10];
+  assert.equal(game.step(equal,9,10),null);
+});
+
+test('a nonmatching pad swap composes with moving identities and track motion',()=>{
+  const base=LEVELS.find(l=>l.id==='test-20');
+  const direct={...base,targets:[],delivery:{start:9,destination:10},frostedCells:[9]};
+  const game=createGame(direct),s=game.start(),r=game.step(s,9,10);
+  assert.equal(r.swapState.delivery.cell,10);
+  assert.deepEqual(r.swapState.frostedCells,[10]);
+  assert.equal(r.waveCount,0);
+  // All frosting remains, so the combined goal is not yet satisfied.
+  assert(!solved(r.state));
+  const cargoOnly=createGame({...direct,frostedCells:[]});
+  assert(solved(cargoOnly.step(cargoOnly.start(),9,10).state));
+  const tracked={...direct,track:[5,6,10,9]};
+  const tg=createGame(tracked),tr=tg.step(tg.start(),9,10);
+  assert.equal(tr.waves[0].kind,'track');
+  assert.deepEqual(tr.waves[0].before,tr.swapState);
+  assert.equal(tr.waves[0].after.delivery.cell,9);
+  assert.deepEqual(tr.waves[0].after.frostedCells,[9]);
+  assert.deepEqual(tr.waves[0].after.used,tr.swapState.used);
+  assert.deepEqual(tr.state,tg.step(tg.start(),9,10,{recordWaves:false}).state);
+  const trapped=createGame({...base,frostedCells:[5,6,8,9,10,13]});
+  assert.equal(trapped.step(trapped.start(),9,10),null);
+});
+
+test('level 20 rewards a nonmatching setup rather than a direct match',()=>{
+  const level=LEVELS.find(l=>l.id==='test-20'),game=createGame(level);
+  let state=game.start();const waveCounts=[],remaining=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);assert(r);waveCounts.push(r.waveCount);state=r.state;
+    remaining.push(state.remaining.reduce((sum,n)=>sum+n,0));
+  }
+  assert.deepEqual(waveCounts,[0,1,1,2]);
+  assert.deepEqual(remaining,[3,3,2,0]);
+  assert(solved(state));
+  assert.deepEqual(play(level,level.solution),state);
+  const r=search(level,5,{keepWins:200});
+  assert.deepEqual(r.counts.map(c=>c.winning),[0,0,0,5,78]);
+  const gold=r.wins.filter(path=>path.length===4);
+  assert(gold.every(path=>JSON.stringify(path.slice(0,2))===JSON.stringify(level.solution.slice(0,2))));
+  assert.deepEqual(search({...level,freeSwapCells:[]},5,{keepWins:0}).counts.map(c=>c.winning),[0,0,0,0,5]);
+});
