@@ -409,7 +409,7 @@ function renderSpecialRules(config) {
   if (config.shapes.includes('heart'))
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
   if (config.track?.length)
-    addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move; cargo rides along.');
+    addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move' + (config.delivery ? '; cargo rides along.' : '.'));
   if (config.squareBlocks)
     addRule('square','Square','Still match 3+ in a row or column. A complete 2×2 block of squares also matches.');
   const panel = $('special-rules');

@@ -1141,3 +1141,43 @@ test('level 18 is a deliberately forgiving cascade spectacle without changing th
   assert(solved(result.state));
   assert.deepEqual(play(level,level.solution),result.state);
 });
+
+test('level 19 makes the track a readable hazard and a helpful tool',()=>{
+  const level=LEVELS.find(l=>l.id==='test-19'),game=createGame(level),s=game.start();
+  const starts=game.legalSwaps(s).map(move=>({move,...game.step(s,...move)}));
+  assert.equal(starts.length,6);
+  const unsafe=starts.filter(r=>failed(r.state));
+  assert.deepEqual(unsafe.map(r=>r.move),[[1,5],[2,6]]);
+  for(const r of unsafe){
+    const idx=r.waves.findIndex(w=>w.kind==='track');
+    assert(idx>=1);
+    assert(!failed(r.waves[idx].before));
+    assert(!failed(r.waves[idx].after));
+    const first=r.waves[idx+1];
+    assert.deepEqual(first.hits,new Set([1,5,9]));
+    assert(failed(first.after));
+  }
+  assert(unsafe[0].waves[0].targetHits.has(6),'tempting double-layer progress precedes the hazard');
+  let state=s;const progress=[],waveCounts=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);assert(r);assert(!failed(r.state));
+    waveCounts.push(r.waveCount);progress.push(r.state.remaining.reduce((n,h)=>n+h,0));state=r.state;
+    if(move===level.solution.at(-1)){
+      assert(r.waves[0].targetHits.has(16));
+      const track=r.waves.findIndex(w=>w.kind==='track');
+      assert(r.waves[track+1].targetHits.has(6));
+    }
+  }
+  assert.deepEqual(waveCounts,[1,1,1,1,3]);
+  assert.deepEqual(progress,[2,2,2,2,0]);
+  assert(solved(state));
+  const exact=search(level,5,{keepWins:100});
+  assert.deepEqual(exact.counts.map(c=>[c.winning,c.nonwinning,c.breached]),[[0,4,2],[0,4,11],[0,17,16],[0,38,60],[5,80,108]]);
+  assert.equal(exact.wins.filter(path=>{
+    let state=game.start();
+    return path.every(move=>{const r=game.step(state,...move,{recordWaves:false});state=r.state;return r.waveCount===1;});
+  }).length,2);
+  assert.deepEqual(search({...level,protectedCells:[]},3).counts.map(c=>c.winning),[0,0,4]);
+  assert(search({...level,track:[]},5,{keepWins:0}).counts.every(c=>!c.winning));
+  assert.deepEqual(play(level,level.solution),state);
+});

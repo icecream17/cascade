@@ -155,4 +155,14 @@ export const LEVELS = [
     medals: {gold:1,silver:2,bronze:6},
     solution: [[22,23]],
   },
+  {
+    // Revisit the track as both an aid and a hazard, without new rules.
+    id: 'test-19', revision: 1, title: 'level 19',
+    width: 4, height: 5, seed: 964, shapes: [...CLASSIC_SHAPES],
+    track: [5,6,10,14,13,9],
+    targets: [{cell:6,hits:2},{cell:16,hits:1}],
+    protectedCells: [9],
+    medals: {gold:5,silver:8,bronze:12},
+    solution: [[2,3],[4,5],[13,17],[11,15],[18,19]],
+  },
 ];
