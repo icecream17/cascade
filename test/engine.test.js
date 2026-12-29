@@ -1285,3 +1285,86 @@ test('level 21 combines swap pad preparation with a final square-block payoff',(
     for(const move of path.slice(0,-1)){state=game.step(state,...move).state;assert.deepEqual(state.remaining,initial.remaining);}
   }
 });
+
+test('wishwell validation and one intake per valid settled move',()=>{
+  const level=LEVELS.find(l=>l.id==='test-22');
+  for(const wishwell of [null,{}, {cell:-1,wishes:[{shape:'circle',count:1}]},{cell:20,wishes:[{shape:'circle',count:1}]},
+    {cell:13,wishes:[]},{cell:13,wishes:[null]},{cell:13,wishes:[{shape:'heart',count:1}]},
+    {cell:13,wishes:[{shape:'circle',count:0}]},{cell:13,wishes:[{shape:'circle',count:1},{shape:'circle',count:2}]}]){
+    assert.throws(()=>validateLevel({...level,wishwell}),/Invalid wishwell/);
+  }
+  const game=createGame(level),initial=game.start();
+  assert(!solved(initial));assert.deepEqual(initial.wellRemaining,[1,1,1,1]);
+  assert.equal(game.step(initial,0,19),null);
+  assert.equal(game.step(initial,3,4),null); // equal stars
+  const plainLevel={...level,wishwell:undefined,targets:[{cell:0,hits:99}]};
+  const sameWithWell={...plainLevel,wishwell:level.wishwell};
+  const plain=createGame(plainLevel),well=createGame(sameWithWell);
+  for(let c=0;c<5;c++)for(let i=0;i<250;i++)assert.equal(plain.refillAt(c,i),well.refillAt(c,i));
+  assert.deepEqual(plain.legalSwaps(plain.start()),well.legalSwaps(well.start()));
+  for(const move of well.legalSwaps(well.start())){
+    const r=well.step(well.start(),...move),p=plain.step(plain.start(),...move);
+    const intakes=r.waves.filter(w=>w.kind==='well');
+    assert.equal(intakes.length,1);
+    const intake=intakes[0],{wellRemaining,...beforeIntake}=intake.before;
+    assert.deepEqual(beforeIntake,p.state,'ordinary settling finishes before intake');
+    assert.deepEqual(wellRemaining,[1,1,1,1]);
+    assert.equal(matched(level,intake.before.board).size,0);
+    assert.deepEqual(intake.hits,new Set([13]));
+    assert.equal(intake.offered,intake.before.board[13]);
+    const expect=wellRemaining.slice();expect[level.wishwell.wishes.findIndex(w=>w.shape===intake.offered)]--;
+    assert.deepEqual(intake.after.wellRemaining,expect);
+    for(const w of r.waves.filter(w=>w.kind!=='well'))assert.deepEqual(w.before.wellRemaining,w.after.wellRemaining);
+    assert.deepEqual(r.state,well.step(well.start(),...move,{recordWaves:false}).state);
+  }
+});
+
+test('wishwell consumes after tracks and supports nonmatching pad swaps and identities',()=>{
+  const base=LEVELS.find(l=>l.id==='test-20'),wishwell={cell:10,wishes:[{shape:'star',count:2}]};
+  const level={...base,targets:[],wishwell,delivery:{start:9,destination:10},frostedCells:[9]};
+  const game=createGame(level),s=game.start(),r=game.step(s,9,10);
+  assert(r.swapState);assert.equal(r.waves[0].kind,'well');
+  assert.deepEqual(r.waves[0].before,r.swapState);
+  assert.equal(r.waves[0].offered,'star');
+  assert.deepEqual(r.waves[0].after.wellRemaining,[1]);
+  assert.equal(r.waves[0].after.delivery.cell,null);
+  assert(!r.waves[0].after.frostedCells.length);
+  assert(failed(r.state));
+  const tracked={...level,track:[5,6,10,9],wishwell:{cell:9,wishes:[{shape:'star',count:2}]}};
+  const tg=createGame(tracked),tr=tg.step(tg.start(),9,10);
+  assert.equal(tr.waves[0].kind,'track');
+  const wi=tr.waves.findIndex(w=>w.kind==='well');assert(wi>0);
+  assert.equal(tr.waves.filter(w=>w.kind==='well').length,1);
+  assert.equal(matched(tracked,tr.waves[wi].before.board).size,0);
+  assert.deepEqual(tr.state,tg.step(tg.start(),9,10,{recordWaves:false}).state);
+});
+
+test('wishwell intake is a real clear but is not a direct heavy impact trigger',()=>{
+  const base=LEVELS.find(l=>l.id==='test-7'),wishwell={cell:25,wishes:[{shape:'trapezoid',count:9}]};
+  const level={...base,wishwell},game=createGame(level);let demonstrated=false;
+  for(const move of game.legalSwaps(game.start())){
+    const r=game.step(game.start(),...move),i=r.waves.findIndex(w=>w.kind==='well'),w=r.waves[i];assert(w);
+    assert.deepEqual(w.hits,new Set([25]));
+    assert.notEqual(r.waves[i+1]?.kind,'impact');
+    if(w.before.board[21]==='trapezoid'){assert.equal(w.after.board[25],'trapezoid');demonstrated=true;}
+    assert.equal(r.waves.filter(w=>w.kind==='well').length,1);
+  }
+  assert(demonstrated,'existing heavy falls after the intake, not from an ordinary match');
+});
+
+test('level 22 requires deliberate diverse offerings and resolves matches after intake',()=>{
+  const level=LEVELS.find(l=>l.id==='test-22'),game=createGame(level);let state=game.start();
+  const offers=[],waveCounts=[],remaining=[];
+  for(const move of level.solution){
+    const r=game.step(state,...move);assert(r);
+    const intakes=r.waves.filter(w=>w.kind==='well');assert.equal(intakes.length,1);
+    offers.push(intakes[0].offered);waveCounts.push(r.waveCount);state=r.state;
+    remaining.push(state.wellRemaining.reduce((a,b)=>a+b,0));
+  }
+  assert.deepEqual(offers,['circle','square','triangle','star']);
+  assert.deepEqual(waveCounts,[3,3,2,2]);assert.deepEqual(remaining,[3,2,1,0]);assert(solved(state));
+  assert.deepEqual(play(level,level.solution),state);
+  const r=search(level,5,{keepWins:500});
+  assert.deepEqual(r.counts.map(c=>c.winning),[0,0,0,2,269]);
+  assert.equal(new Set(r.wins.map(p=>p[0].join())).size,7);
+});

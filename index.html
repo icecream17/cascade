@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cascade</title>
-<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1;--swap-pad:#3354a5;--swap-pad-tile:#dce5fa}
-  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e;--swap-pad:#a8bdff;--swap-pad-tile:#30395b}}
+<style>:root{color-scheme:light dark;--surface:#f2f2f5;--tile:#e4e5ec;--edge:#a7a7b2;--ink:#25252c;--mark:#966b19;--near:#236e78;--selection:#335ada;--error:#a92340;--success:#247348;--protect:#654a9a;--heavy:#66768c;--frost-fill:#d9edf5;--frost-edge:#377c99;--frost-lock:#1f536e;--track:#316b62;--track-tile:#d7e7e1;--swap-pad:#3354a5;--swap-pad-tile:#dce5fa;--well:#84406f;--well-tile:#f1deeb}
+  @media(prefers-color-scheme:dark){:root{--surface:#22232c;--tile:#333540;--edge:#535663;--ink:#f0f0f4;--mark:#ffd37a;--near:#83e2e8;--selection:#a6b9ff;--error:#ff9bb0;--success:#8bdfad;--protect:#cbb3ff;--heavy:#aebbd1;--frost-fill:#304b5d;--frost-edge:#9bd8ee;--frost-lock:#c3ebff;--track:#9bdfc9;--track-tile:#29423e;--swap-pad:#a8bdff;--swap-pad-tile:#30395b;--well:#f4a8d9;--well-tile:#4b3244}}
   *{box-sizing:border-box}
   body{font:16px/1.4 system-ui,sans-serif;color:var(--ink);margin:0;padding:20px 12px}
   main{max-width:400px;margin:auto}
@@ -20,6 +20,9 @@
   .cell.swap-pad:not(.frosted):not(.track){background:var(--swap-pad-tile)}
   .swap-pad-badge{position:absolute;left:3px;top:3px;width:18px;height:18px;display:grid;place-items:center;border:1px solid var(--swap-pad);border-radius:3px;background:var(--swap-pad);color:var(--surface);font-size:18px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
   .cell.swap-pad.destination .destination-flag{left:50%;transform:translateX(-50%)}
+  .cell.wishwell:not(.frosted):not(.track):not(.swap-pad){background:var(--well-tile)}
+  .well-ring{position:absolute;inset:8%;border:2px solid var(--well);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 0 2px var(--surface);opacity:.8}
+  .well-badge{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:20px;height:17px;display:grid;place-items:center;border-radius:4px;background:var(--well);color:var(--surface);font-size:16px;font-weight:850;line-height:1;pointer-events:none;z-index:2}
   .cell.protected{box-shadow:inset 0 0 0 2px var(--protect)}
   .cell.protected .target-count{background:var(--protect);font-size:10px}
   .cell.protected.breached{box-shadow:inset 0 0 0 2px var(--error)}
@@ -58,6 +61,11 @@
   .cell.impact-source .shape{transform:translateY(10%);filter:brightness(1.45)}
   .cell.impact-hit{outline:2px solid var(--error);outline-offset:-2px}
   .shape[data-kind="heart"]{background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%23d95b97' d='M50 91 12 54C-10 32 3 7 27 7 37 7 45 12 50 21 55 12 63 7 73 7 97 7 110 32 88 54Z'/%3E%3C/svg%3E")}
+  #well-goals:not([hidden]){display:flex;align-items:center;flex:1 1 100%;gap:6px;flex-wrap:wrap;font-size:13px}
+  .well-label{color:var(--well);font-weight:750}
+  .well-goal{display:inline-flex;align-items:center;gap:4px;padding:3px 5px;border:1px solid var(--well);border-radius:4px;background:var(--surface);white-space:nowrap}
+  .well-goal[data-status="fulfilled"]{color:var(--success);border-color:var(--success)}
+  .well-goal .goal-icon{width:13px}
   #collection-goals:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .collection-goal{display:inline-flex;gap:4px;align-items:center}
   #collection-goals[data-multiple="true"]{flex:1 1 100%;justify-content:flex-start}
@@ -89,6 +97,7 @@
   .rule-row[data-rule="square"] .rule-icon .shape{width:100%}
   .rule-row[data-rule="track"] .rule-icon{border:1px solid var(--track);background:var(--track-tile);color:var(--track);font-size:20px;border-radius:4px}
   .rule-row[data-rule="swap-pad"] .rule-icon{border:1px solid var(--swap-pad);background:var(--swap-pad);color:var(--surface);font-size:18px;border-radius:3px}
+  .rule-row[data-rule="well"] .rule-icon{border:2px solid var(--well);background:var(--well-tile);color:var(--well);font-size:17px;border-radius:50%}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -176,7 +185,7 @@
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="play-area">
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="collection-goals" hidden></span></div>
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
   <p class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
@@ -218,7 +227,7 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
@@ -244,7 +253,10 @@
     if (delivery !== void 0 && (!delivery || typeof delivery !== "object" || !integer(delivery.start) || !integer(delivery.destination) || [delivery.start, delivery.destination].some((cell) => cell < 0 || cell >= width * height) || delivery.start === delivery.destination)) {
       throw new Error("Invalid delivery goal: " + id);
     }
-    if (!Array.isArray(collections) || !targets.length && !collections.length && !delivery && !frostedCells.length && !frostedRefills.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
+    if (wishwell !== void 0 && (!wishwell || typeof wishwell !== "object" || !integer(wishwell.cell) || wishwell.cell < 0 || wishwell.cell >= width * height || !Array.isArray(wishwell.wishes) || !wishwell.wishes.length || wishwell.wishes.some((w) => !w || !shapes.includes(w.shape) || !integer(w.count) || w.count < 1) || new Set(wishwell.wishes.map((w) => w.shape)).size !== wishwell.wishes.length)) {
+      throw new Error("Invalid wishwell: " + id);
+    }
+    if (!Array.isArray(collections) || !targets.length && !collections.length && !delivery && !wishwell && !frostedCells.length && !frostedRefills.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
       throw new Error("Invalid level collection goals: " + id);
     }
     if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair))) {
@@ -287,7 +299,7 @@
     }
     return hits;
   }
-  var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && !state2.frostedCells?.length && !state2.pendingFrost;
+  var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && !state2.frostedCells?.length && !state2.pendingFrost && (!state2.wellRemaining || state2.wellRemaining.every((n) => n === 0));
   var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null;
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -296,7 +308,7 @@
     }
     return null;
   }
-  function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells, delivery, frost, pendingFrost) {
+  function snapshot(board, used, remaining, collectionRemaining, moves, breachedCells, delivery, frost, pendingFrost, wellRemaining) {
     return {
       board: board.slice(),
       used: used.slice(),
@@ -306,15 +318,17 @@
       ...breachedCells ? { breachedCells: [...breachedCells] } : {},
       ...delivery ? { delivery: { ...delivery } } : {},
       ...frost ? { frostedCells: [...frost] } : {},
-      ...pendingFrost !== void 0 ? { pendingFrost } : {}
+      ...pendingFrost !== void 0 ? { pendingFrost } : {},
+      ...wellRemaining ? { wellRemaining: wellRemaining.slice() } : {}
     };
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [] } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell } = level2;
     const pads = new Set(freeSwapCells);
     const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
     const trackDest2 = new Map(trackSteps.map(({ from, to }) => [from, to]));
+    const wishIndex = new Map((wishwell?.wishes ?? []).map(({ shape }, i) => [shape, i]));
     const collectionIndex = new Map(collections.map(({ shape }, i) => [shape, i]));
     const hasHeavy = shapes.includes("trapezoid");
     const hasFrost2 = Boolean(frostedCells.length || frostedRefills.length);
@@ -352,7 +366,8 @@
         protectedCells.length ? /* @__PURE__ */ new Set() : void 0,
         delivery ? { cell: delivery.start, destination: delivery.destination } : void 0,
         hasFrost2 ? new Set(frostedCells) : void 0,
-        frostedRefills.length ? frostedRefills.length : void 0
+        frostedRefills.length ? frostedRefills.length : void 0,
+        wishwell ? wishwell.wishes.map((w) => w.count) : void 0
       );
     }
     function step(state2, i, j, { recordWaves = true } = {}) {
@@ -369,6 +384,7 @@
       }
       const b = state2.board.slice(), used = state2.used.slice(), remaining = state2.remaining.slice();
       const collectionRemaining = state2.collectionRemaining.slice();
+      const wellRemaining = wishwell ? state2.wellRemaining.slice() : void 0;
       const breachedCells = protectedCells.length ? new Set(state2.breachedCells) : void 0;
       const cargo = delivery ? { ...state2.delivery } : void 0;
       if (cargo) {
@@ -379,15 +395,16 @@
       let hits = matched(level2, b);
       if (!hits.size && !pads.has(i) && !pads.has(j)) return null;
       const moves = state2.moves + 1, waves = [];
-      const swapState = recordWaves && !hits.size ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : void 0;
+      const swapState = recordWaves && !hits.size ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : void 0;
       let waveCount = 0;
       let impactSources;
       let impactWave = false;
       let advanceTrack = trackSteps.length > 0;
-      while (hits.size || advanceTrack) {
-        if (!hits.size) {
+      let intakePending = Boolean(wishwell), wellWave = false;
+      while (hits.size || advanceTrack || intakePending) {
+        if (!hits.size && advanceTrack) {
           advanceTrack = false;
-          const before2 = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : null;
+          const before2 = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : null;
           const carried = track.map((cell) => b[cell]);
           for (const [i2, { to }] of trackSteps.entries()) b[to] = carried[i2];
           if (cargo && trackDest2.has(cargo.cell)) cargo.cell = trackDest2.get(cargo.cell);
@@ -395,7 +412,7 @@
           if (recordWaves) waves.push({
             kind: "track",
             before: before2,
-            after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost),
+            after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining),
             hits: /* @__PURE__ */ new Set(),
             targetHits: /* @__PURE__ */ new Set(),
             shifts: trackSteps.map((shift) => ({ ...shift }))
@@ -403,9 +420,20 @@
           hits = matched(level2, b);
           continue;
         }
+        if (!hits.size) {
+          intakePending = false;
+          wellWave = true;
+          hits = /* @__PURE__ */ new Set([wishwell.cell]);
+        }
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
-        const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost) : null;
+        const before = recordWaves ? snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining) : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
+        let offered;
+        if (wellWave) {
+          offered = b[wishwell.cell];
+          const index = wishIndex.get(offered);
+          if (index !== void 0 && wellRemaining[index] > 0) wellRemaining[index]--;
+        }
         for (const target of targets) {
           if (remaining[target.cell] > 0 && targetHit(level2, target, hits)) {
             remaining[target.cell]--;
@@ -422,7 +450,7 @@
           }
         }
         if (cargo && hits.has(cargo.cell)) cargo.cell = null;
-        const fallingHeavy = hasHeavy && !impactWave ? /* @__PURE__ */ new Set() : null;
+        const fallingHeavy = hasHeavy && !impactWave && !wellWave ? /* @__PURE__ */ new Set() : null;
         const nextFrost = frost ? /* @__PURE__ */ new Set() : void 0;
         for (let col = 0; col < width; col++) {
           let write = height - 1;
@@ -453,9 +481,10 @@
           before,
           hits,
           targetHits,
-          after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost),
-          ...impactWave ? { kind: "impact", impactSources } : {}
+          after: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining),
+          ...impactWave ? { kind: "impact", impactSources } : wellWave ? { kind: "well", offered } : {}
         });
+        wellWave = false;
         if (fallingHeavy?.size) {
           impactSources = fallingHeavy;
           hits = new Set([...fallingHeavy].map((cell) => cell + width));
@@ -466,7 +495,7 @@
           hits = matched(level2, b);
         }
       }
-      return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost), waves, waveCount, ...swapState ? { swapState } : {} };
+      return { state: snapshot(b, used, remaining, collectionRemaining, moves, breachedCells, cargo, frost, pendingFrost, wellRemaining), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
       if (solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze) return [];
@@ -783,6 +812,20 @@
       targets: [0, 3, 15].map((cell) => ({ cell, hits: 1 })),
       medals: { gold: 4, silver: 7, bronze: 12 },
       solution: [[2, 6], [8, 9], [6, 10], [2, 3]]
+    },
+    {
+      // A Wishwell is a new objective and a physical one-piece sink.
+      id: "test-22",
+      revision: 1,
+      title: "level 22",
+      width: 5,
+      height: 4,
+      seed: 1146,
+      shapes: [...CLASSIC_SHAPES],
+      targets: [],
+      wishwell: { cell: 13, wishes: CLASSIC_SHAPES.map((shape) => ({ shape, count: 1 })) },
+      medals: { gold: 4, silver: 7, bronze: 12 },
+      solution: [[2, 7], [9, 14], [12, 13], [12, 17]]
     }
   ];
 
@@ -884,6 +927,12 @@
         } else if (kind === "track") {
           const x = rects[from].left - rect.left, y = rects[from].top - rect.top;
           frames = [{ transform: translate(x, y) }, { transform: translate(0, 0) }];
+        } else if (kind === "well") {
+          frames = [
+            { transform: "scale(1) rotate(0deg)", opacity: 1 },
+            { transform: "scale(.55) rotate(60deg)", opacity: 1, offset: 0.54 },
+            { transform: "scale(.04) rotate(150deg)", opacity: 0 }
+          ];
         } else if (kind === "settle") {
           const y = (fromRow - Math.floor(to / width)) * rowPitch;
           frames = [{ transform: translate(0, y) }, { transform: translate(0, 0) }];
@@ -961,6 +1010,7 @@
   var collectionNodes;
   var trackDest;
   var freeSwapSet;
+  var wellNodes;
   var selected = -1;
   var busy = false;
   var dead = false;
@@ -1026,6 +1076,19 @@
     $("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
     $("collection-goals").dataset.mixed = String(mixedCollections(level));
   }
+  function makeWellGoals() {
+    const wishes = level.wishwell?.wishes ?? [];
+    wellNodes = wishes.map(({ shape }) => {
+      const item = element("span", "well-goal"), icon = element("span", "shape goal-icon"), label = element("span");
+      icon.dataset.kind = shape;
+      icon.setAttribute("aria-hidden", "true");
+      item.append(icon, label);
+      return { item, label };
+    });
+    const panel = $("well-goals");
+    panel.replaceChildren(...wellNodes.length ? [element("span", "well-label", "Wishes:"), ...wellNodes.map((n) => n.item)] : []);
+    panel.hidden = !wellNodes.length;
+  }
   function makeBoard() {
     document.querySelector("main").dataset.tall = String(level.height > level.width + 1);
     $("board").style.setProperty("--columns", level.width);
@@ -1049,6 +1112,13 @@
         const badge = element("span", "swap-pad-badge", "\u2194");
         badge.setAttribute("aria-hidden", "true");
         button.append(badge);
+      }
+      if (level.wishwell?.cell === i) {
+        button.classList.add("wishwell");
+        const ring = element("span", "well-ring"), badge = element("span", "well-badge", "\u2727");
+        ring.setAttribute("aria-hidden", "true");
+        badge.setAttribute("aria-hidden", "true");
+        button.append(ring, badge);
       }
       if (level.delivery?.destination === i) {
         const flag = element("span", "destination-flag", "\u2691");
@@ -1119,7 +1189,7 @@
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -1165,6 +1235,12 @@
     const intact = protectedSet.size - (view.breachedCells?.length ?? 0);
     $("protected-left").textContent = "Intact: " + intact + "/" + protectedSet.size;
     $("protected-left").classList.toggle("breached", intact < protectedSet.size);
+    wellNodes.forEach(({ item, label }, i) => {
+      const wish = level.wishwell.wishes[i], remaining = view.wellRemaining[i];
+      label.textContent = wish.count - remaining + "/" + wish.count;
+      item.dataset.status = remaining === 0 ? "fulfilled" : "pending";
+      item.setAttribute("aria-label", capitalize(wish.shape) + ": " + label.textContent + " offered");
+    });
     collectionNodes.forEach(({ item, label }, i) => {
       const goal = level.collections[i], remaining = view.collectionRemaining[i];
       const mixed = mixedCollections(level);
@@ -1239,7 +1315,7 @@
     if (!await replayMotion(token, { cue: pair, duration: 420 })) return false;
     return animateSwapPieces(result, pair, token, true);
   }
-  async function animateReplayWave(wave, token) {
+  async function animateReplayWave(wave, token, replayMode = true) {
     if (!replayUsesMotion()) {
       if (!await replayWait(token, REPLAY_PHASE)) return false;
       draw(wave.after);
@@ -1249,11 +1325,11 @@
     const impacts = [...wave.impactSources ?? []].map((to) => ({ to, impact: true, ...pieceAt(wave.before, to) }));
     const entries = [...cleared, ...impacts];
     if (!await replayMotion(token, {
-      kind: "clear",
-      duration: wave.kind === "impact" ? 440 : 330,
+      kind: wave.kind === "well" ? "well" : "clear",
+      duration: wave.kind === "well" ? 420 : wave.kind === "impact" ? 440 : 330,
       entries,
       hidden: entries.map(({ to }) => to)
-    })) return false;
+    }, replayMode)) return false;
     const tracks = settlingTracks(level, wave.hits).filter((track) => track.from !== track.to);
     draw(wave.after);
     const entriesFalling = tracks.map((track) => ({
@@ -1266,7 +1342,7 @@
       duration: Math.min(680, 300 + maxDrop * 65),
       entries: entriesFalling,
       hidden: tracks.map(({ to }) => to)
-    });
+    }, replayMode);
   }
   async function animateTrack(wave, token, replayMode) {
     if (!replayUsesMotion()) {
@@ -1296,10 +1372,11 @@
         if (!await animateTrack(wave, token, replayMode)) return false;
         continue;
       }
-      say(prefix + "Cascade " + ++cascade + " of " + result.waveCount + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
+      cascade++;
+      say(wave.kind === "well" ? prefix + "Wishwell receives " + wave.offered + "." : prefix + "Cascade " + cascade + " of " + result.waveCount + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
-      if (replayMode) {
-        if (!await animateReplayWave(wave, token)) return false;
+      if (replayMode || wave.kind === "well" && replayUsesMotion()) {
+        if (!await animateReplayWave(wave, token, replayMode)) return false;
       } else {
         await pause();
         if (token !== turn) return false;
@@ -1341,7 +1418,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -1370,6 +1447,8 @@
       addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move" + (config.delivery ? "; cargo rides along." : "."));
     if (config.freeSwapCells?.length)
       addRule("swap-pad", "Swap pad", "Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.");
+    if (config.wishwell)
+      addRule("well", "Wishwell", "After each valid move settles, the well swallows the piece on its \u2727 tile, once. Only those offerings fill its wishes; extra pieces are fine. New matches settle afterward.");
     if (config.squareBlocks)
       addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
     const panel = $("special-rules");
@@ -1393,6 +1472,7 @@
     if (layers || bubbles) instructions.push((layers && bubbles ? "Clear all layers and pop all bubbles." : layers ? "Clear all marked layers." : "Pop all marked bubbles.") + " Marks stay in place.");
     if (hasFrost(level)) instructions.push(level.frostedRefills?.length ? "Clear every frost-coated piece, including those in the refill queues." : "Clear every frost-coated piece.");
     if (level.delivery) instructions.push("Bring the ringed cargo piece to the green flag.");
+    if (level.wishwell) instructions.push("Fulfill the Wishwell\u2019s wishes by feeding it the listed shapes, in any order.");
     if (protectedSet.size) instructions.push("Keep every protected tile intact.");
     const goals = level.collections ?? [];
     if (goals.length) {
@@ -1407,6 +1487,7 @@
     renderMedals();
     makeBoard();
     makeCollectionGoals();
+    makeWellGoals();
     reset();
   }
   async function choose(i) {
@@ -1479,7 +1560,8 @@
       dead = true;
       say("No legal moves left. Reset to try again.");
     } else {
-      say(result.waveCount ? result.waveCount + " " + (result.waveCount === 1 ? "cascade" : "cascades") + ". Select your next swap." : "Swap pad move counted. Select your next swap.");
+      const offering = result.waves.find((w) => w.kind === "well");
+      say(offering ? "Wishwell received " + offering.offered + ". Select your next swap." : result.waveCount ? result.waveCount + " " + (result.waveCount === 1 ? "cascade" : "cascades") + ". Select your next swap." : "Swap pad move counted. Select your next swap.");
     }
     draw();
   }

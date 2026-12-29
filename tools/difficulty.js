@@ -44,6 +44,19 @@ function evaluateImmediate(level,state,[i,j]) {
       progress += distance(cell)-distance(swapped+drop*level.width);
     }
   }
+  if (level.wishwell) {
+    // Predict a surviving occupant after the first clear, without refills,
+    // later cascades, track motion or the subsequent intake itself.
+    const {width,height,wishwell:{cell,wishes}}=level,col=cell%width;
+    const survivors=[];
+    for(let row=height-1;row>=0;row--){
+      const at=row*width+col;
+      if(!hits.has(at))survivors.push(board[at]);
+    }
+    const shape=survivors[height-1-Math.floor(cell/width)];
+    const index=wishes.findIndex(w=>w.shape===shape);
+    if(index>=0&&state.wellRemaining[index]>0)progress++;
+  }
   return {unsafe,progress};
 }
 
@@ -53,6 +66,7 @@ function evaluateSettled(level,state,move,game) {
   let progress=state.remaining.reduce((sum,n,i)=>sum+n-next.remaining[i],0);
   progress+=state.collectionRemaining.reduce((sum,n,i)=>sum+(n-next.collectionRemaining[i])/3,0);
   if(state.frostedCells)progress+=(state.frostedCells.length+(state.pendingFrost??0)-next.frostedCells.length-(next.pendingFrost??0))/3;
+  if(state.wellRemaining)progress+=state.wellRemaining.reduce((sum,n,i)=>sum+n-next.wellRemaining[i],0);
   if(state.delivery){
     const {destination}=state.delivery;
     const distance=p=>Math.abs(p%level.width-destination%level.width)+

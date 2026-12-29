@@ -68,6 +68,11 @@ export function playReplayBatch({board,cells,width,entries,hidden = [],cue = [],
       } else if (kind === 'track') {
         const x = rects[from].left-rect.left, y = rects[from].top-rect.top;
         frames = [{transform:translate(x,y)},{transform:translate(0,0)}];
+      } else if (kind === 'well') {
+        // Swirl down into the aperture rather than bursting like a match.
+        frames = [{transform:'scale(1) rotate(0deg)',opacity:1},
+          {transform:'scale(.55) rotate(60deg)',opacity:1,offset:.54},
+          {transform:'scale(.04) rotate(150deg)',opacity:0}];
       } else if (kind === 'settle') {
         const y = (fromRow-Math.floor(to/width))*rowPitch;
         frames = [{transform:translate(0,y)},{transform:translate(0,0)}];

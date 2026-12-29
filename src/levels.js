@@ -184,4 +184,13 @@ export const LEVELS = [
     medals: {gold:4,silver:7,bronze:12},
     solution: [[2,6],[8,9],[6,10],[2,3]],
   },
+  {
+    // A Wishwell is a new objective and a physical one-piece sink.
+    id: 'test-22', revision: 1, title: 'level 22',
+    width: 5, height: 4, seed: 1146, shapes: [...CLASSIC_SHAPES],
+    targets: [],
+    wishwell: {cell:13,wishes:CLASSIC_SHAPES.map(shape=>({shape,count:1}))},
+    medals: {gold:4,silver:7,bronze:12},
+    solution: [[2,7],[9,14],[12,13],[12,17]],
+  },
 ];
