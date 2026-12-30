@@ -75,8 +75,8 @@
   #collection-goals[data-mixed="true"] .collection-goal{flex:1;justify-content:center}
   #collection-goals[data-mixed="true"] .collection-goal[data-exact="false"][data-status="fulfilled"]{color:var(--success)}
   .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
-  .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
-  .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}
+  .collection-goal[data-exact="true"]:is([data-status="overshot"],[data-status="impossible"]){border-color:var(--error);color:var(--error)}
+  .collection-goal[data-exact="true"]:is([data-status="overshot"],[data-status="impossible"])::after{content:"!";font-weight:900}
   .goal-icon{width:16px}
   .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{--queue-piece-size:15px;--queue-next-size:19px;display:grid;justify-items:center;gap:2px;padding:3px;min-width:0}
@@ -436,11 +436,16 @@
   function cargoPassedGoal(level2, cargo) {
     return cargo?.cell != null && cargoCannotRise(level2) && Math.floor(cargo.cell / level2.width) > Math.floor(cargo.destination / level2.width);
   }
-  function markSettledCargo(level2, state2) {
+  var collectionClearsAtLeastThree = (level2) => !level2.shapes.includes("trapezoid") && !level2.wishwell;
+  function markSettledFailure(level2, state2) {
     if (cargoPassedGoal(level2, state2.delivery)) state2.delivery.pastGoal = true;
+    if (collectionClearsAtLeastThree(level2)) {
+      const impossible = (level2.collections ?? []).flatMap((goal, i) => goal.mode === "exact" && state2.collectionRemaining[i] > 0 && state2.collectionRemaining[i] < 3 ? [i] : []);
+      if (impossible.length) state2.impossibleCollections = impossible;
+    }
     return state2;
   }
-  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null || state2.delivery?.pastGoal === true;
+  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || !!state2.impossibleCollections?.length || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null || state2.delivery?.pastGoal === true;
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
     for (const medal of ["gold", "silver", "bronze"]) {
@@ -498,7 +503,7 @@
     function start() {
       const remaining = Array(width * height).fill(0);
       for (const { cell, hits } of targets) remaining[cell] = hits;
-      return markSettledCargo(level2, snapshot({
+      return markSettledFailure(level2, snapshot({
         board,
         used: Array(sourceCount(level2)).fill(0),
         remaining,
@@ -686,7 +691,7 @@
           thawed
         });
       }
-      return { state: markSettledCargo(level2, capture()), waves, waveCount, ...swapState ? { swapState } : {} };
+      return { state: markSettledFailure(level2, capture()), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
       if (terminal(state2)) return [];
@@ -726,7 +731,7 @@
       shapes: [...CLASSIC_SHAPES],
       targets: [{ cell: 6, hits: 1 }, { cell: 12, hits: 2 }, { cell: 18, hits: 1 }, { cell: 24, hits: 1 }],
       medals: { gold: 4, silver: 6, bronze: 10 },
-      solution: [[11, 12], [16, 17], [13, 18], [17, 22]]
+      solution: [[13, 14], [6, 11], [20, 21], [21, 22]]
     },
     {
       id: "test-3",
@@ -786,7 +791,7 @@
       targets: [0, 4, 24].map((cell) => ({ cell, hits: 1 })),
       protectedCells: [12],
       medals: { gold: 4, silver: 7, bronze: 10 },
-      solution: [[5, 10], [11, 12], [1, 2], [13, 14]]
+      solution: [[2, 7], [8, 13], [17, 22], [3, 4]]
     },
     {
       id: "test-7",
@@ -836,7 +841,7 @@
       targets: [0, 4, 20, 24].map((cell) => ({ cell, hits: 1, mode: "nearby" })),
       protectedCells: [6, 18],
       medals: { gold: 4, silver: 7, bronze: 10 },
-      solution: [[7, 12], [7, 8], [0, 5], [8, 9]]
+      solution: [[15, 20], [7, 12], [7, 8], [8, 9]]
     },
     {
       id: "frost-intro",
@@ -2254,15 +2259,33 @@
       const goal = level.collections[i], remaining = view.collectionRemaining[i];
       const mixed = mixedCollections(level);
       label.textContent = capitalize(goal.shape) + "s: " + (goal.count - remaining) + "/" + goal.count + (mixed && goal.mode !== "exact" ? "+" : "");
-      item.dataset.status = remaining < 0 ? "overshot" : remaining === 0 ? "fulfilled" : "pending";
+      const impossible = view.impossibleCollections?.includes(i);
+      item.dataset.status = remaining < 0 ? "overshot" : impossible ? "impossible" : remaining === 0 ? "fulfilled" : "pending";
       if (goal.mode === "exact") {
-        item.setAttribute("aria-label", label.textContent + (remaining < 0 ? ", too many" : remaining === 0 ? ", exact goal reached" : ", exact goal"));
+        item.setAttribute("aria-label", label.textContent + (remaining < 0 ? ", too many" : impossible ? ", impossible to clear only " + remaining + " more" : remaining === 0 ? ", exact goal reached" : ", exact goal"));
       }
     });
   }
   var say = (text) => {
     $("status").textContent = text;
   };
+  function failureMessage() {
+    const goals = level.collections ?? [];
+    const over = goals.filter((_, i) => state.collectionRemaining[i] < 0).map((goal) => goal.shape + "s");
+    const reasons = [];
+    if (state.delivery?.cell === null) reasons.push("The cargo was cleared");
+    if (state.delivery?.pastGoal) reasons.push("The cargo fell below the flag and cannot climb back up");
+    if (state.breachedCells?.length) reasons.push("A protected tile was cleared");
+    if (over.length) reasons.push("Too many " + over.join(" and "));
+    if (state.impossibleCollections?.length) {
+      const rest = state.impossibleCollections.map((i) => {
+        const count = state.collectionRemaining[i];
+        return count + " " + goals[i].shape + (count === 1 ? "" : "s");
+      });
+      reasons.push("Only " + rest.join(" and ") + " left to collect, but a match clears at least 3 of a shape");
+    }
+    return reasons.join(". ") + ". Reset to try again.";
+  }
   var delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   var pause = () => delay(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
   function renderReplayControls() {
@@ -2420,10 +2443,10 @@
     state = game.start();
     selected = -1;
     busy = false;
-    dead = game.legalSwaps(state).length === 0;
+    dead = !failed(state) && game.legalSwaps(state).length === 0;
     renderReplayControls();
     draw();
-    say(dead ? "No legal moves. Reset or choose another level." : "Select a shape to begin.");
+    say(failed(state) ? failureMessage() : dead ? "No legal moves. Reset or choose another level." : "Select a shape to begin.");
   }
   function renderSpecialRules(config) {
     const rules = [];
@@ -2454,7 +2477,7 @@
     if (config.targets.some((target) => target.mode === "nearby"))
       addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble." + (config.targets.some((target) => target.mode === "nearby" && target.hits > 1) ? " Number = bubbles left; at most one per wave." : ""));
     if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
-      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
+      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + (collectionClearsAtLeastThree(config) ? " Needing just 1 or 2 more is also impossible with matches alone." : "") + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
     if (hasWater(config))
       addRule("water", "Waterline", "Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.");
     if (hasFrost(config))
@@ -2580,13 +2603,7 @@
       renderMedals();
       say(capitalize(medalFor(level, state.moves)) + "! Solved in " + moveLabel(state.moves) + "." + (personalBest ? " New personal best." : ""));
     } else if (failed(state)) {
-      const over = (level.collections ?? []).filter((_, i2) => state.collectionRemaining[i2] < 0).map((goal) => goal.shape + "s");
-      const reasons = [];
-      if (state.delivery?.cell === null) reasons.push("The cargo was cleared");
-      if (state.delivery?.pastGoal) reasons.push("The cargo fell below the flag and cannot climb back up");
-      if (state.breachedCells?.length) reasons.push("A protected tile was cleared");
-      if (over.length) reasons.push("Too many " + over.join(" and "));
-      say(reasons.join(". ") + ". Reset to try again.");
+      say(failureMessage());
     } else if (state.moves === level.medals.bronze) {
       say("Out of moves. Reset to try again.");
     } else if (game.legalSwaps(state).length === 0) {

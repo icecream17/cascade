@@ -6,7 +6,7 @@ export function search(level, depth, {game = createGame(level), keepWins = 30, m
   let frontier = [{state:game.start(),path:[]}];
   const counts = [], wins = [];
   for (let d = 1; d <= depth; d++) {
-    let won = 0, dead = 0, overshot = 0, breached = 0, cargoLost = 0;
+    let won = 0, dead = 0, overshot = 0, impossible = 0, breached = 0, cargoLost = 0;
     const next = [];
     for (const {state,path} of frontier) {
       const swaps = game.legalSwaps(state);
@@ -21,14 +21,15 @@ export function search(level, depth, {game = createGame(level), keepWins = 30, m
         } else if (failed(result.state)) {
           if (result.state.breachedCells?.length) breached++;
           else if (result.state.delivery?.cell === null || result.state.delivery?.pastGoal) cargoLost++;
-          else overshot++;
+          else if (result.state.collectionRemaining.some(n=>n<0)) overshot++;
+          else if (result.state.impossibleCollections?.length) impossible++;
         } else {
           next.push({state:result.state,path:route});
           if (next.length > maxHistories) throw new Error('Search bound reached');
         }
       }
     }
-    counts.push({depth:d,nonwinning:next.length,winning:won,dead,overshot,breached,cargoLost});
+    counts.push({depth:d,nonwinning:next.length,winning:won,dead,overshot,impossible,breached,cargoLost});
     frontier = next;
     if (!frontier.length) break;
   }

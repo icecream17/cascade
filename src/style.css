@@ -68,8 +68,8 @@
   #collection-goals[data-mixed="true"] .collection-goal{flex:1;justify-content:center}
   #collection-goals[data-mixed="true"] .collection-goal[data-exact="false"][data-status="fulfilled"]{color:var(--success)}
   .collection-goal[data-exact="true"][data-status="fulfilled"]{border-color:var(--success);color:var(--success)}
-  .collection-goal[data-exact="true"][data-status="overshot"]{border-color:var(--error);color:var(--error)}
-  .collection-goal[data-exact="true"][data-status="overshot"]::after{content:"!";font-weight:900}
+  .collection-goal[data-exact="true"]:is([data-status="overshot"],[data-status="impossible"]){border-color:var(--error);color:var(--error)}
+  .collection-goal[data-exact="true"]:is([data-status="overshot"],[data-status="impossible"])::after{content:"!";font-weight:900}
   .goal-icon{width:16px}
   .queues{display:grid;grid-template-columns:repeat(var(--columns,5),minmax(0,1fr));gap:4px;padding:3px 6px;background:var(--surface);border:1px solid var(--edge);border-radius:5px 5px 0 0;border-bottom:0}
   .queue{--queue-piece-size:15px;--queue-next-size:19px;display:grid;justify-items:center;gap:2px;padding:3px;min-width:0}

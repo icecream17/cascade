@@ -82,3 +82,63 @@ puzzles sorted by their intended comparison; if experimenting more than
 once on an original, precise names or revision numbers should distinguish them.
 The browser's stable hash routes are chapter IDs and `#level=<selection-key>`.
 The top-level screen and chapter grids do not disclose authored keys.
+
+
+## Playtest notes — 30 December 2026
+
+Human feedback from Steven, kept separate from inferred difficulty and the
+model-generated replay ratings below:
+
+| Comparison | Playtest observation |
+| --- | --- |
+| 1 — Two sides | More clearly logical/strategic and slightly harder. The original replay wins on satisfaction: its two five-in-a-row combos clear four targets. Original was medium on re-solving, perhaps with unconscious memory of the solution. |
+| 2 — Double hit | More logical; surprisingly simple to re-solve the original. |
+| 5 — Five hearts | The combination of intentions feels like an improvement. |
+| 6 — Borrowing the center | Intentful; the original can also feel intentful with Steven's alternate gold key (now demonstrated in the main level). |
+| 7 — Precision landing | Solved unlike the earlier attempt, but not particularly logically; original and test feel similar. |
+| 8 — Four hearts | Subtle; did not find gold. |
+| 16 — Precision passage | Forgot that squares can match in 2×2 blocks; probably hard or very hard even with that remembered. |
+| 25 — Against the current | Excellent combination of mechanics; clever use of the bubble as a hint. |
+
+**Replay satisfaction is a distinct axis from the puzzle's difficulty and
+clarity.** Steven prefers a satisfying replay over a merely simple or direct
+one; directness may support satisfaction but is not the same thing. The
+original levels 1 and 7 are useful counterexamples to ranking solely by the
+complexity or logic of their solve. A satisfying combo should express
+something (geometry, a setup paying off, simultaneous target work), not
+merely have many clears. The visual payoff can matter even when the solve
+is straightforward. We should compare multiple verified gold routes before
+choosing the one to demonstrate, rather than assuming the first solver key
+is the most satisfying. Main level 6 now uses Steven's alternate gold key;
+main levels 2 and 10 likewise have new presentation keys that accomplish
+more meaningful clears together. The previous keys remain verified in the
+medal-witness fixtures and no puzzle or progress revision is needed.
+
+Wishwell's payoff in a replay may feel weak and its menu can overlap ordinary
+collection goals. That's a reason to prioritize fresh uses or other mechanics,
+not proof that every Well puzzle is bad. Forgetting 2×2 square matching on test
+16 suggests an important visual-language concern: special shape abilities
+should be predictable across levels. Consider consistently giving squares
+the block-matching ability and migrating old ordinary squares to a different
+shape (with careful regression checks of seeds, streams, routes, and visual
+readability); do not change old levels' geometry on the strength of this
+suggestion alone.
+
+### Separate model perspective: replay satisfaction only
+
+These are Claude's ratings relayed by Steven, not a human difficulty survey,
+objective quality tiers, or a promotion decision. Steven says he would change
+some ratings, but another perspective may still be useful.
+
+| Tier | Main levels | Test levels |
+| --- | --- | --- |
+| S | 7 | Five hearts; Moving ice; Crossing routes; Portal timing |
+| A | 4, 5, 12, 13, 14, 17, 18, 26 | Heart budget; Against the current; Six wishes; Two, exactly; Prepare the four |
+| B | 1, 3, 11, 15, 16, 19, 20, 24, 25 | Borrowing the center; Precision landing; Four hearts; Synchronised arrivals; Precision passage |
+| C | 2, 6, 8, 9, 10, 21, 22, 23 | Two sides |
+| Not rated in supplied list | — | Double hit |
+
+The Double hit experiment has a second three-move gold route with additional
+clears on its final move, but it is not yet clear whether that extra cascade
+makes for a better replay. Don't change test demonstrations purely to maximize
+clear count. No test design was promoted on these ratings.

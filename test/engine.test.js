@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed,cargoCannotRise} from '../src/engine.js';
+import {EXPERIMENTS} from '../src/experiments.js';
+import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed,cargoCannotRise,collectionClearsAtLeastThree} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
 // Earlier public revisions are also playable in the separate archive.
@@ -180,6 +181,13 @@ test('level 2 is a four-move minimum with twenty gold histories', () => {
   assert.equal(state.remaining[12],2);
   const result = game.step(state,...two.solution[1]);
   assert.deepEqual(result.waves.map(w => w.after.remaining[12]),[1,0,0]);
+  state=result.state;
+  for(const move of two.solution.slice(2,-1))state=game.step(state,...move).state;
+  const finale=game.step(state,...two.solution.at(-1));
+  assert.deepEqual(finale.waves.map(w=>[...w.targetHits].sort((a,b)=>a-b)),[[24],[6,18],[]]);
+  assert(solved(finale.state));
+  // The original guide remains a valid route as well.
+  assert(solved(play(two,[[11,12],[16,17],[13,18],[17,22]])));
   // Requiring a second hit is meaningful, not just decoration.
   const oneLayer = {...two,targets:two.targets.map(t => ({...t,hits:1}))};
   assert(search(oneLayer,3).wins.length > 0);
@@ -348,8 +356,8 @@ test('level 5 is a six-column four-row precision puzzle with a four-move optimum
   assert(!adjacent(five,5,6),'a row boundary is not an adjacent swap');
   assert(adjacent(five,0,6));
   const {counts,wins} = search(five,4);
-  assert.deepEqual(counts.map(({nonwinning,winning,overshot}) => [nonwinning,winning,overshot]),
-    [[5,0,1],[18,0,14],[55,0,56],[160,9,179]]);
+  assert.deepEqual(counts.map(({nonwinning,winning,overshot,impossible}) => [nonwinning,winning,overshot,impossible]),
+    [[3,0,1,2],[9,0,6,1],[32,0,6,3],[118,9,53,0]]);
   assert(wins.some(path => JSON.stringify(path) === JSON.stringify(five.solution)));
   const relaxed = {...five,collections:five.collections.map(({shape,count})=>({shape,count}))};
   const relaxedGame = createGame(relaxed);
@@ -381,6 +389,67 @@ test('exact collection tracks overshoot through the whole cascade rather than ca
   assert.throws(()=>validateLevel({...five,collections:[{shape:'circle',count:6,mode:'unknown'}]}));
 });
 
+
+test('settled exact residual of one or two is an irreversible match-only failure',()=>{
+  const level=EXPERIMENTS.find(l=>l.id==='experiment-05-five'),game=createGame(level),initial=game.start();
+  for(const [move,rest] of [[[4,9],2],[[12,17],1],[[6,7],2]]){
+    const result=game.step(initial,...move);
+    assert.equal(result.state.collectionRemaining[0],rest);
+    assert.deepEqual(result.state.impossibleCollections,[0]);
+    assert(result.state.collectionRemaining.every(n=>n>=0),'not an overshoot');
+    assert(result.waves.every(w=>!w.after.impossibleCollections),'only mark settled state, never interrupt a cascade');
+    assert(failed(result.state));
+    assert(!solved(result.state));
+    assert.deepEqual(game.legalSwaps(result.state),[]);
+    assert.equal(game.step(result.state,...move),null);
+    assert.deepEqual(game.step(initial,...move,{recordWaves:false}).state,result.state);
+    assert.deepEqual(game.start(),initial);
+  }
+  const loose={...level,collections:level.collections.map(({shape,count})=>({shape,count}))};
+  const other=createGame(loose),result=other.step(other.start(),4,9);
+  assert.equal(result.state.collectionRemaining[0],2);
+  assert(!failed(result.state));
+  assert(other.legalSwaps(result.state).length>0);
+  assert(solved(play(level,level.solution)),'exact zero is success, not impossible');
+});
+
+test('initial impossible exact counts are marked, but singleton clear mechanics are exempt',()=>{
+  for(const count of [1,2]) {
+    const goal={shape:'circle',count,mode:'exact'};
+    const plain={...one,collections:[goal]};
+    // These mechanics move occupants or clear matches, but do not clear a
+    // singleton; consequently they cannot rescue a match-only residual.
+    for(const mechanics of [{},{waterline:2},{track:[0,1,6,5]},{portal:{entry:0,exit:1}},
+      {freeSwapCells:[0]},{squareBlocks:true},{frostedCells:[0],warmCells:[0]},
+      {shapes:['circle','square','triangle','heart']}]){
+      const level={...plain,...mechanics},game=createGame(level);
+      assert(collectionClearsAtLeastThree(level));
+      assert.deepEqual(game.start().impossibleCollections,[0]);
+      assert(failed(game.start()));
+      assert.deepEqual(game.legalSwaps(game.start()),[]);
+    }
+    const loose=createGame({...plain,collections:[{shape:'circle',count}]});
+    assert(!failed(loose.start()));
+    const heavy={...plain,shapes:['circle','square','triangle','trapezoid']};
+    assert(!collectionClearsAtLeastThree(heavy));
+    assert(!failed(createGame(heavy).start()));
+    const wish={...plain,wishwell:{cell:0,wishes:[{shape:'circle',count:1}]}};
+    assert(!collectionClearsAtLeastThree(wish));
+    assert(!failed(createGame(wish).start()));
+  }
+  // Real recovery, not just an exception to the predicate.
+  const heavy=LEVELS.find(l=>l.id==='test-13');
+  assert(solved(play(heavy,heavy.solution)));
+  const well=LEVELS.find(l=>l.id==='test-22');
+  const level={...well,collections:[{shape:'circle',count:1,mode:'exact'}]};
+  const game=createGame(level),initial=game.start();
+  assert(!failed(initial));
+  const result=game.step(initial,2,7);
+  assert(result.waves.some(w=>w.kind==='well'&&w.offered==='circle'));
+  assert.deepEqual(result.state.collectionRemaining,[0]);
+  assert(!failed(result.state));
+});
+
 test('an exact goal reached midway through a cascade can still be lost', () => {
   const game = createGame(five);
   let state = game.start();
@@ -398,6 +467,15 @@ test('level 6 conservation has a four-move optimum; removing protection permits 
   assert.deepEqual(counts.map(({nonwinning,winning,breached})=>[nonwinning,winning,breached]),
     [[6,0,4],[30,0,23],[159,0,84],[726,8,435]]);
   assert(wins.some(path=>JSON.stringify(path)===JSON.stringify(six.solution)));
+  assert(solved(play(six,[[5,10],[11,12],[1,2],[13,14]])));
+  // Steven's alternate key deliberately sets up a follow-on four-star run,
+  // then clears the full bottom row without touching the protected center.
+  const replay=createGame(six);
+  let here=replay.start();
+  const replayTurns=six.solution.map(move=>{const turn=replay.step(here,...move);here=turn.state;return turn;});
+  assert.deepEqual(replayTurns[1].waves.map(w=>w.hits.size),[3,4]);
+  assert.deepEqual(replayTurns[2].waves[0].hits,new Set([20,21,22,23,24]));
+  assert(solved(here));
   const relaxed = {...six,protectedCells:[]};
   assert.deepEqual(search(relaxed,3).counts.map(c=>c.winning),[0,0,7]);
   const game = createGame(six), initial=game.start();
@@ -891,7 +969,8 @@ test('revised level 8 has a readable gold route: diagonal hearts trigger a doubl
 
 test('revised level 5 needs an exact four-circle line instead of repeating triples',()=>{
   const result=search({...fiveR2,medals:{...fiveR2.medals,bronze:10}},10,{keepWins:1000});
-  assert.deepEqual(result.counts.map(c=>c.winning),[0,0,0,5,36,101,151,100,40,0]);
+  assert.deepEqual(result.counts.map(c=>c.winning),[0,0,0,5,36,101,151,100,40]);
+  assert.equal(result.counts.at(-1).nonwinning,0,'early impossibility prunes all remaining branches by nine turns');
   assert(result.wins.some(path=>JSON.stringify(path)===JSON.stringify(fiveR2.solution)));
   const game=createGame(fiveR2);
   let state=game.start(),keyWaves=[];
@@ -926,11 +1005,13 @@ test('level 10 revision 3 makes heart diagonals, bubbles and protection cooperat
     keyWaves.push(r.waves);
     state=r.state;
   }
-  assert.deepEqual(keyWaves.map(w=>w.length),[1,2,1,2]);
-  assert.equal(keyWaves[0][0].targetHits.size,0,'prep move before popping any bubbles');
-  assert.deepEqual(keyWaves[1][0].hits,new Set([7,11,15]));
-  assert.deepEqual(keyWaves[1][0].targetHits,new Set([20]));
-  assert.deepEqual(keyWaves[2][0].targetHits,new Set([0]));
+  assert.deepEqual(keyWaves.map(w=>w.length),[1,1,1,2]);
+  assert.deepEqual(keyWaves[0][0].hits,new Set([5,10,15]));
+  assert.deepEqual(keyWaves[0][0].targetHits,new Set([0,20]),'one vertical match pops both left bubbles');
+  assert.deepEqual(keyWaves[1][0].hits,new Set([10,11,12,13]),'four-piece preparatory match');
+  assert.deepEqual(keyWaves[2][0].hits,new Set([7,11,15]));
+  assert.equal(keyWaves[2][0].targetHits.size,0);
+  assert(solved(play(tenR3,[[7,12],[7,8],[0,5],[8,9]])));
   assert.deepEqual(keyWaves[3][0].hits,new Set([2,8,14]),'diagonal-only heart match');
   assert([...keyWaves[3][0].hits].every(i=>keyWaves[3][0].before.board[i]==='heart'));
   assert.deepEqual(keyWaves[3][1].hits,new Set([9,14,19]));

@@ -15,7 +15,7 @@ export const LEVELS = [
     width: 5, height: 5, seed: 25, shapes: [...CLASSIC_SHAPES],
     targets: [{cell:6,hits:1},{cell:12,hits:2},{cell:18,hits:1},{cell:24,hits:1}],
     medals: {gold:4,silver:6,bronze:10},
-    solution: [[11,12],[16,17],[13,18],[17,22]],
+    solution: [[13,14],[6,11],[20,21],[21,22]],
   },
   {
     id: 'test-3', revision: 1, title: 'level 3',
@@ -51,7 +51,7 @@ export const LEVELS = [
     targets: [0,4,24].map(cell => ({cell,hits:1})),
     protectedCells: [12],
     medals: {gold:4,silver:7,bronze:10},
-    solution: [[5,10],[11,12],[1,2],[13,14]],
+    solution: [[2,7],[8,13],[17,22],[3,4]],
   },
   {
     id: 'test-7', revision: 1, title: 'level 7',
@@ -80,7 +80,7 @@ export const LEVELS = [
     targets: [0,4,20,24].map(cell=>({cell,hits:1,mode:'nearby'})),
     protectedCells: [6,18],
     medals: {gold:4,silver:7,bronze:10},
-    solution: [[7,12],[7,8],[0,5],[8,9]],
+    solution: [[15,20],[7,12],[7,8],[8,9]],
   },
   {
     id: 'frost-intro', revision: 2, title: 'level 11',

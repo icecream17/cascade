@@ -167,13 +167,24 @@ function cargoPassedGoal(level,cargo){
   return cargo?.cell != null && cargoCannotRise(level) &&
     Math.floor(cargo.cell/level.width) > Math.floor(cargo.destination/level.width);
 }
-function markSettledCargo(level,state){
+// Match clears remove at least three pieces of each shape that they hit.
+// Heavy impacts and the Wishwell can clear fewer. Revisit this sufficient
+// impossibility test whenever a new mechanic can clear a single piece or
+// pair; merely moving pieces (tracks, portals, pads, water) changes nothing.
+export const collectionClearsAtLeastThree = level => !level.shapes.includes('trapezoid') && !level.wishwell;
+function markSettledFailure(level,state){
   if(cargoPassedGoal(level,state.delivery))state.delivery.pastGoal=true;
+  if(collectionClearsAtLeastThree(level)){
+    const impossible = (level.collections ?? []).flatMap((goal,i) =>
+      goal.mode === 'exact' && state.collectionRemaining[i] > 0 &&
+      state.collectionRemaining[i] < 3 ? [i] : []);
+    if(impossible.length)state.impossibleCollections=impossible;
+  }
   return state;
 }
 // Exact goals keep decrementing below zero; this is irrecoverable.
 // At-least goals always stop at zero, so old puzzle behavior is unchanged.
-export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null || state.delivery?.pastGoal === true;
+export const failed = state => state.collectionRemaining.some(count => count < 0) || !!state.impossibleCollections?.length || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null || state.delivery?.pastGoal === true;
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -233,7 +244,7 @@ export function createGame(level) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return markSettledCargo(level,snapshot({
+    return markSettledFailure(level,snapshot({
       board,used:Array(sourceCount(level)).fill(0),remaining,
       collectionRemaining:collections.map(goal=>goal.count),moves:0,
       breachedCells:protectedCells.length?new Set():undefined,
@@ -417,7 +428,7 @@ export function createGame(level) {
       if (recordWaves) waves.push({kind:'thaw',before,after:capture(),
         hits:new Set(),targetHits:new Set(),thawed});
     }
-    return {state:markSettledCargo(level,capture()),waves,waveCount,...(swapState ? {swapState} : {})};
+    return {state:markSettledFailure(level,capture()),waves,waveCount,...(swapState ? {swapState} : {})};
   }
   function legalSwaps(state) {
     if(terminal(state))return [];

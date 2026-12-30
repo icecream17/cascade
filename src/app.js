@@ -1,4 +1,4 @@
-import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise} from './engine.js';
+import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
 import {createProgress} from './progress.js';
 import {playReplayBatch} from './replay-motion.js';
@@ -371,14 +371,32 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     const goal = level.collections[i], remaining = view.collectionRemaining[i];
     const mixed = mixedCollections(level);
     label.textContent = capitalize(goal.shape) + 's: ' + (goal.count-remaining) + '/' + goal.count + (mixed && goal.mode !== 'exact' ? '+' : '');
-    item.dataset.status = remaining < 0 ? 'overshot' : remaining === 0 ? 'fulfilled' : 'pending';
+    const impossible = view.impossibleCollections?.includes(i);
+    item.dataset.status = remaining < 0 ? 'overshot' : impossible ? 'impossible' : remaining === 0 ? 'fulfilled' : 'pending';
     if (goal.mode === 'exact') {
       item.setAttribute('aria-label',label.textContent +
-        (remaining < 0 ? ', too many' : remaining === 0 ? ', exact goal reached' : ', exact goal'));
+        (remaining < 0 ? ', too many' : impossible ? ', impossible to clear only '+remaining+' more' : remaining === 0 ? ', exact goal reached' : ', exact goal'));
     }
   });
 }
 const say = text => { $('status').textContent = text; };
+function failureMessage() {
+  const goals = level.collections ?? [];
+  const over = goals.filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
+  const reasons = [];
+  if (state.delivery?.cell === null) reasons.push('The cargo was cleared');
+  if (state.delivery?.pastGoal) reasons.push('The cargo fell below the flag and cannot climb back up');
+  if (state.breachedCells?.length) reasons.push('A protected tile was cleared');
+  if (over.length) reasons.push('Too many ' + over.join(' and '));
+  if (state.impossibleCollections?.length) {
+    const rest = state.impossibleCollections.map(i => {
+      const count = state.collectionRemaining[i];
+      return count+' '+goals[i].shape+(count===1?'':'s');
+    });
+    reasons.push('Only '+rest.join(' and ')+' left to collect, but a match clears at least 3 of a shape');
+  }
+  return reasons.join('. ') + '. Reset to try again.';
+}
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
 const pause = () => delay(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
 function renderReplayControls() {
@@ -527,10 +545,10 @@ function reset() {
   state = game.start();
   selected = -1;
   busy = false;
-  dead = game.legalSwaps(state).length === 0;
+  dead = !failed(state) && game.legalSwaps(state).length === 0;
   renderReplayControls();
   draw();
-  say(dead ? 'No legal moves. Reset or choose another level.' : 'Select a shape to begin.');
+  say(failed(state) ? failureMessage() : dead ? 'No legal moves. Reset or choose another level.' : 'Select a shape to begin.');
 }
 // Only explain mechanics that actually appear in the selected level. Keep
 // the objective separate from the rules so neither is buried in small print.
@@ -564,7 +582,7 @@ function renderSpecialRules(config) {
   if (config.targets.some(target => target.mode === 'nearby'))
     addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.' + (config.targets.some(target => target.mode === 'nearby' && target.hits > 1) ? ' Number = bubbles left; at most one per wave.' : ''));
   if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
-    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
+    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + (collectionClearsAtLeastThree(config) ? ' Needing just 1 or 2 more is also impossible with matches alone.' : '') + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
   if (hasWater(config))
     addRule('water','Waterline','Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.');
   if (hasFrost(config))
@@ -697,13 +715,7 @@ async function choose(i) {
     renderMedals();
     say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : ''));
   } else if (failed(state)) {
-    const over = (level.collections ?? []).filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
-    const reasons = [];
-    if (state.delivery?.cell === null) reasons.push('The cargo was cleared');
-    if (state.delivery?.pastGoal) reasons.push('The cargo fell below the flag and cannot climb back up');
-    if (state.breachedCells?.length) reasons.push('A protected tile was cleared');
-    if (over.length) reasons.push('Too many ' + over.join(' and '));
-    say(reasons.join('. ') + '. Reset to try again.');
+    say(failureMessage());
   } else if (state.moves === level.medals.bronze) {
     say('Out of moves. Reset to try again.');
   } else if (game.legalSwaps(state).length === 0) {
