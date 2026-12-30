@@ -1,8 +1,8 @@
-import {createGame,validateLevel,SHAPES,CLASSIC_SHAPES,failed,solved,matched} from './engine.js';
+import {createGame,validateLevel,SHAPES,CLASSIC_SHAPES,failed,solved,matched,portalPairs} from './engine.js';
 import {sourceCount} from './geometry.js';
 
 const KEY='cascade:creator:v1';
-const advancedKeys=['squareBlocks','waterline','track','portal','wishwell','frostedRefills','refillPrefixes'];
+const advancedKeys=['squareBlocks','waterline','track','portal','portals','wishwell','frostedRefills','refillPrefixes'];
 const allowedKeys=['id','title','revision','width','height','seed','shapes','targets','protectedCells','frostedCells','warmCells','freeSwapCells','delivery','collections','medals','solution','initialBoard',...advancedKeys];
 const copy=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
 export const defaultDraft=()=>({id:'custom-draft',title:'My puzzle',revision:1,width:5,height:5,seed:9,shapes:[...CLASSIC_SHAPES],targets:[{cell:0,hits:1},{cell:24,hits:1}],medals:{gold:12,silver:20,bronze:40}});
@@ -68,8 +68,9 @@ export function createEditor(storage,onPlay,onBack){
         if(draft.delivery?.start===i||pendingCargo===i)marks.push('○');
         if(draft.delivery?.destination===i)marks.push('⚑');
         if(draft.track?.includes(i))marks.push(String(draft.track.indexOf(i)+1));
-        if(draft.portal?.entry===i||pendingPortal===i)marks.push('IN');
-        if(draft.portal?.exit===i)marks.push('OUT');
+        const pairs=portalPairs(draft);
+        for(const [n,pair] of pairs.entries()){if(pair.entry===i)marks.push('IN'+(n+1));if(pair.exit===i)marks.push('OUT'+(n+1));}
+        if(pendingPortal===i)marks.push('IN'+(pairs.length+1)+'?');
         if(draft.wishwell?.cell===i)marks.push('✧');
         if(draft.waterline!==undefined&&Math.floor(i/draft.width)>=draft.waterline)cell.classList.add('underwater');
         const marker=el('small',marks.join(' '),'creator-mark');cell.append(marker);
@@ -106,7 +107,7 @@ export function createEditor(storage,onPlay,onBack){
     const t=e.target;const key=t.id.replace('creator-','');
     if(['title','seed','width','height'].includes(key)){
       const next=key==='title'?t.value:Number(t.value);if(key!=='title'&&(!Number.isInteger(next)||next<Number(t.min)||next>Number(t.max))){status('Invalid '+key+'.');render();return;}
-      if(key==='width'||key==='height'){if(next!==draft[key]){draft.targets=[];for(const field of ['initialBoard','refillPrefixes','frostedRefills','delivery','protectedCells','frostedCells','warmCells','freeSwapCells','portal','track','wishwell','waterline'])delete draft[field];pendingCargo=pendingPortal=null;}}
+      if(key==='width'||key==='height'){if(next!==draft[key]){draft.targets=[];for(const field of ['initialBoard','refillPrefixes','frostedRefills','delivery','protectedCells','frostedCells','warmCells','freeSwapCells','portal','portals','track','wishwell','waterline'])delete draft[field];pendingCargo=pendingPortal=null;}}
       if(key==='seed')delete draft.initialBoard;
       draft[key]=next;if(key==='title')persist();else changed();render();return;
     }
@@ -119,20 +120,26 @@ export function createEditor(storage,onPlay,onBack){
     if(t.closest('#creator-collections')){draft.collections=draft.shapes.map(shape=>({shape,count:Number([...$('creator-collections').querySelectorAll('[data-collection]')].find(i=>i.dataset.collection===shape).value),mode:[...$('creator-collections').querySelectorAll('[data-exact]')].find(i=>i.dataset.exact===shape).checked?'exact':'at-least'})).filter(g=>g.count>0);changed();}
   });
   form.addEventListener('click',e=>{
-    const b=e.target.closest('[data-brush]');if(b){brush=b.dataset.brush;renderBrush();return;}
+    const b=e.target.closest('[data-brush]');if(b){if(brush!==b.dataset.brush){pendingPortal=null;pendingCargo=null;}brush=b.dataset.brush;renderBrush();renderBoard();return;}
     const button=e.target.closest('[data-creator-cell]');if(!button)return;
     const i=Number(button.dataset.creatorCell);
     if(brush.startsWith('shape:')){draft.initialBoard=[...board];draft.initialBoard[i]=brush.slice(6);}
     else if(['layer','bubble'].includes(brush)){const hits=Number($('creator-hits').value);if(!Number.isInteger(hits)||hits<1||hits>99){status('Enter 1–99 hits.');return;}const mode=brush==='bubble'?'nearby':'exact';draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);draft.targets.push({cell:i,hits,mode});}
-    else if(brush==='erase'){draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);for(const k of ['protectedCells','frostedCells','warmCells','freeSwapCells'])draft[k]=(draft[k]??[]).filter(v=>v!==i);if(draft.delivery&&[draft.delivery.start,draft.delivery.destination].includes(i))delete draft.delivery;if(draft.portal&&[draft.portal.entry,draft.portal.exit].includes(i))delete draft.portal;pendingCargo=pendingPortal=null;}
+    else if(brush==='erase'){draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);for(const k of ['protectedCells','frostedCells','warmCells','freeSwapCells'])draft[k]=(draft[k]??[]).filter(v=>v!==i);if(draft.delivery&&[draft.delivery.start,draft.delivery.destination].includes(i))delete draft.delivery;if(portalPairs(draft).some(pair=>[pair.entry,pair.exit].includes(i))){const pairs=portalPairs(draft).filter(pair=>![pair.entry,pair.exit].includes(i));delete draft.portal;delete draft.portals;if(pairs.length)draft.portals=pairs;}pendingCargo=pendingPortal=null;}
     else if(brush==='cargo'){if(pendingCargo===null){pendingCargo=i;status('Select cargo destination.');}else if(pendingCargo!==i){draft.delivery={start:pendingCargo,destination:i};pendingCargo=null;}}
-    else if(brush==='portal'){if(pendingPortal===null){pendingPortal=i;status('Select portal exit.');}else if(pendingPortal!==i){draft.portal={entry:pendingPortal,exit:i};pendingPortal=null;}}
+    else if(brush==='portal'){
+      const pairs=portalPairs(draft);
+      if(pairs.some(pair=>pair.entry===i||pair.exit===i)){status('Portal endpoints must be distinct. Erase a pair to replace it.');return;}
+      if(pendingPortal===null){pendingPortal=i;renderBoard(i);status('Select exit for portal '+(pairs.length+1)+'.');return;}
+      if(pendingPortal===i){pendingPortal=null;renderBoard(i);status('Portal placement cancelled.');return;}
+      draft.portals=[...pairs,{entry:pendingPortal,exit:i}];delete draft.portal;pendingPortal=null;status('Portal '+draft.portals.length+' added. Select another entrance to add a pair.',true);
+    }
     else {const k={protect:'protectedCells',frost:'frostedCells',warm:'warmCells',pad:'freeSwapCells'}[brush];if(k)draft[k]=toggle(draft[k]??[],i);}
     changed();render();$('creator-board').querySelector('[data-creator-cell="'+i+'"]')?.focus({preventScroll:true});
   });
   $('creator-regenerate').onclick=()=>{delete draft.initialBoard;changed();render();status('Restored the seeded opening.',true);};
   $('creator-new').onclick=()=>{if(!confirm('Replace the current local draft? Export it first if you want to keep it.'))return;draft=defaultDraft();pendingCargo=pendingPortal=null;persist();render();status('New draft.',true);};
-  $('creator-apply').onclick=()=>{try{const obj=JSON.parse(advanced.value);if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).some(k=>!advancedKeys.includes(k)))throw Error('Use only the listed advanced fields.');for(const key of advancedKeys)delete draft[key];Object.assign(draft,obj);changed();render();status('Advanced rules applied; playtest validates the full draft.',true);}catch(e){status(e.message);}};
+  $('creator-apply').onclick=()=>{try{const obj=JSON.parse(advanced.value);if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).some(k=>!advancedKeys.includes(k)))throw Error('Use only the listed advanced fields.');for(const key of advancedKeys)delete draft[key];Object.assign(draft,obj);pendingPortal=null;changed();render();status('Advanced rules applied; playtest validates the full draft.',true);}catch(e){status(e.message);}};
   $('creator-export').onclick=()=>{try{const config=normalizeDraft(draft);json.value=JSON.stringify(config,null,2);json.focus();json.select();status('JSON ready to copy. '+(config.solution?'Winning key included.':'Draft has no winning key.'),true);}catch(e){status(e.message);}};
   $('creator-copy').onclick=async()=>{try{json.value=JSON.stringify(normalizeDraft(draft),null,2);await navigator.clipboard.writeText(json.value);status('Copied level JSON.',true);}catch(e){json.focus();json.select();status('Could not copy automatically. Use Export JSON and copy the selected text.');}};
   $('creator-import').onclick=()=>{try{const normalized=normalizeDraft(JSON.parse(json.value));draft=normalized;pendingCargo=pendingPortal=null;persist();render();status('Imported into local draft.',true);}catch(e){status(e.message);}};

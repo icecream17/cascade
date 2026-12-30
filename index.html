@@ -352,7 +352,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     </fieldset>
   </div>
   <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
-    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portal</code> ({entry,exit}), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
     <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
@@ -421,6 +421,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       return s >>> 16;
     };
   }
+  var portalPairs = (level2) => level2.portals ?? (level2.portal ? [level2.portal] : []);
   function validateLevel(level2, { allowDraft = false } = {}) {
     const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level2;
     const integer = Number.isSafeInteger;
@@ -454,8 +455,13 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     if (delivery !== void 0 && (!delivery || typeof delivery !== "object" || !integer(delivery.start) || !integer(delivery.destination) || [delivery.start, delivery.destination].some((cell) => cell < 0 || cell >= width * height) || delivery.start === delivery.destination)) {
       throw new Error("Invalid delivery goal: " + id);
     }
-    if (portal !== void 0 && (!portal || !integer(portal.entry) || !integer(portal.exit) || portal.entry === portal.exit || [portal.entry, portal.exit].some((cell) => cell < 0 || cell >= width * height))) {
-      throw new Error("Invalid portal pair: " + id);
+    if (portal !== void 0 && level2.portals !== void 0 || level2.portals !== void 0 && !Array.isArray(level2.portals) || portal !== void 0 && !portal) throw new Error("Invalid portal pair: " + id);
+    const endpoints = /* @__PURE__ */ new Set();
+    for (const pair of portalPairs(level2)) {
+      if (!pair || !integer(pair.entry) || !integer(pair.exit) || pair.entry === pair.exit || [pair.entry, pair.exit].some((cell) => cell < 0 || cell >= width * height || endpoints.has(cell)))
+        throw new Error("Invalid portal pair: " + id);
+      endpoints.add(pair.entry);
+      endpoints.add(pair.exit);
     }
     if (wishwell !== void 0 && (!wishwell || typeof wishwell !== "object" || !integer(wishwell.cell) || wishwell.cell < 0 || wishwell.cell >= width * height || !Array.isArray(wishwell.wishes) || !wishwell.wishes.length || wishwell.wishes.some((w) => !w || !shapes.includes(w.shape) || !integer(w.count) || w.count < 1) || new Set(wishwell.wishes.map((w) => w.shape)).size !== wishwell.wishes.length)) {
       throw new Error("Invalid wishwell: " + id);
@@ -507,7 +513,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     return hits;
   }
   var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && !state2.frostedCells?.length && !state2.pendingFrost && (!state2.wellRemaining || state2.wellRemaining.every((n) => n === 0));
-  var cargoCannotRise = (level2) => !hasWater(level2) && !level2.track?.length && !level2.freeSwapCells?.length && !level2.portal;
+  var cargoCannotRise = (level2) => !hasWater(level2) && !level2.track?.length && !level2.freeSwapCells?.length && !portalPairs(level2).length;
   function cargoPassedGoal(level2, cargo) {
     return cargo?.cell != null && cargoCannotRise(level2) && Math.floor(cargo.cell / level2.width) > Math.floor(cargo.destination / level2.width);
   }
@@ -646,7 +652,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       let impactWave = false;
       let advanceTrack = trackSteps.length > 0;
       let intakePending = Boolean(wishwell), wellWave = false;
-      let checkPortal = Boolean(portal), portalTriggered = false;
+      const pairs = portalPairs(level2), armed = /* @__PURE__ */ new Set(), usedPairs = /* @__PURE__ */ new Set();
+      let checkPortal = pairs.length > 0;
       while (hits.size || advanceTrack || checkPortal || intakePending) {
         if (!hits.size && advanceTrack) {
           advanceTrack = false;
@@ -667,24 +674,31 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           continue;
         }
         if (!hits.size && checkPortal) {
-          checkPortal = false;
-          if (portalTriggered) {
-            const { entry, exit } = portal;
-            const before2 = recordWaves ? capture() : null;
-            const other = (cell) => cell === entry ? exit : cell === exit ? entry : cell;
-            [b[entry], b[exit]] = [b[exit], b[entry]];
-            if (cargo) cargo.cell = other(cargo.cell);
-            if (frost) frost = new Set([...frost].map(other));
-            if (recordWaves) waves.push({
-              kind: "portal",
-              before: before2,
-              after: capture(),
-              hits: /* @__PURE__ */ new Set(),
-              targetHits: /* @__PURE__ */ new Set(),
-              shifts: [{ from: entry, to: exit }, { from: exit, to: entry }]
-            });
-            hits = matched(level2, b);
+          if (!armed.size) {
+            checkPortal = false;
+            continue;
           }
+          const before2 = recordWaves ? capture() : null, dest = /* @__PURE__ */ new Map();
+          for (const index of armed) {
+            const { entry, exit } = pairs[index];
+            dest.set(entry, exit);
+            dest.set(exit, entry);
+            usedPairs.add(index);
+            [b[entry], b[exit]] = [b[exit], b[entry]];
+          }
+          armed.clear();
+          const other = (cell) => dest.get(cell) ?? cell;
+          if (cargo) cargo.cell = other(cargo.cell);
+          if (frost) frost = new Set([...frost].map(other));
+          if (recordWaves) waves.push({
+            kind: "portal",
+            before: before2,
+            after: capture(),
+            hits: /* @__PURE__ */ new Set(),
+            targetHits: /* @__PURE__ */ new Set(),
+            shifts: [...dest].map(([from, to]) => ({ from, to }))
+          });
+          hits = matched(level2, b);
           continue;
         }
         if (!hits.size) {
@@ -692,7 +706,10 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           wellWave = true;
           hits = /* @__PURE__ */ new Set([wishwell.cell]);
         }
-        if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
+        if (checkPortal) {
+          for (const [index, pair] of pairs.entries())
+            if (!usedPairs.has(index) && hits.has(pair.entry)) armed.add(index);
+        }
         if (waveCount === CASCADE_LIMIT) {
           return {
             state: { ...previewState, unresolvedCascade: CASCADE_LIMIT },
@@ -1887,14 +1904,14 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     if (config.track?.length) tags.push("Track");
     if (config.freeSwapCells?.length) tags.push("Swap pad");
     if (config.wishwell) tags.push("Wishwell");
-    if (config.portal) tags.push("Portals");
+    if (portalPairs(config).length) tags.push("Portals");
     if (config.waterline !== void 0) tags.push("Water");
     return tags;
   }
 
   // src/creator.js
   var KEY = "cascade:creator:v1";
-  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "wishwell", "frostedRefills", "refillPrefixes"];
+  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "portals", "wishwell", "frostedRefills", "refillPrefixes"];
   var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...advancedKeys];
   var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
   var defaultDraft = () => ({ id: "custom-draft", title: "My puzzle", revision: 1, width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES], targets: [{ cell: 0, hits: 1 }, { cell: 24, hits: 1 }], medals: { gold: 12, silver: 20, bronze: 40 } });
@@ -1999,8 +2016,12 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           if (draft.delivery?.start === i || pendingCargo === i) marks.push("\u25CB");
           if (draft.delivery?.destination === i) marks.push("\u2691");
           if (draft.track?.includes(i)) marks.push(String(draft.track.indexOf(i) + 1));
-          if (draft.portal?.entry === i || pendingPortal === i) marks.push("IN");
-          if (draft.portal?.exit === i) marks.push("OUT");
+          const pairs = portalPairs(draft);
+          for (const [n, pair] of pairs.entries()) {
+            if (pair.entry === i) marks.push("IN" + (n + 1));
+            if (pair.exit === i) marks.push("OUT" + (n + 1));
+          }
+          if (pendingPortal === i) marks.push("IN" + (pairs.length + 1) + "?");
           if (draft.wishwell?.cell === i) marks.push("\u2727");
           if (draft.waterline !== void 0 && Math.floor(i / draft.width) >= draft.waterline) cell.classList.add("underwater");
           const marker = el("small", marks.join(" "), "creator-mark");
@@ -2091,7 +2112,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         if (key === "width" || key === "height") {
           if (next !== draft[key]) {
             draft.targets = [];
-            for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "track", "wishwell", "waterline"]) delete draft[field];
+            for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline"]) delete draft[field];
             pendingCargo = pendingPortal = null;
           }
         }
@@ -2133,8 +2154,13 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     form.addEventListener("click", (e) => {
       const b = e.target.closest("[data-brush]");
       if (b) {
+        if (brush !== b.dataset.brush) {
+          pendingPortal = null;
+          pendingCargo = null;
+        }
         brush = b.dataset.brush;
         renderBrush();
+        renderBoard();
         return;
       }
       const button = e.target.closest("[data-creator-cell]");
@@ -2156,7 +2182,12 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
         for (const k of ["protectedCells", "frostedCells", "warmCells", "freeSwapCells"]) draft[k] = (draft[k] ?? []).filter((v) => v !== i);
         if (draft.delivery && [draft.delivery.start, draft.delivery.destination].includes(i)) delete draft.delivery;
-        if (draft.portal && [draft.portal.entry, draft.portal.exit].includes(i)) delete draft.portal;
+        if (portalPairs(draft).some((pair) => [pair.entry, pair.exit].includes(i))) {
+          const pairs = portalPairs(draft).filter((pair) => ![pair.entry, pair.exit].includes(i));
+          delete draft.portal;
+          delete draft.portals;
+          if (pairs.length) draft.portals = pairs;
+        }
         pendingCargo = pendingPortal = null;
       } else if (brush === "cargo") {
         if (pendingCargo === null) {
@@ -2167,13 +2198,27 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           pendingCargo = null;
         }
       } else if (brush === "portal") {
+        const pairs = portalPairs(draft);
+        if (pairs.some((pair) => pair.entry === i || pair.exit === i)) {
+          status("Portal endpoints must be distinct. Erase a pair to replace it.");
+          return;
+        }
         if (pendingPortal === null) {
           pendingPortal = i;
-          status("Select portal exit.");
-        } else if (pendingPortal !== i) {
-          draft.portal = { entry: pendingPortal, exit: i };
-          pendingPortal = null;
+          renderBoard(i);
+          status("Select exit for portal " + (pairs.length + 1) + ".");
+          return;
         }
+        if (pendingPortal === i) {
+          pendingPortal = null;
+          renderBoard(i);
+          status("Portal placement cancelled.");
+          return;
+        }
+        draft.portals = [...pairs, { entry: pendingPortal, exit: i }];
+        delete draft.portal;
+        pendingPortal = null;
+        status("Portal " + draft.portals.length + " added. Select another entrance to add a pair.", true);
       } else {
         const k = { protect: "protectedCells", frost: "frostedCells", warm: "warmCells", pad: "freeSwapCells" }[brush];
         if (k) draft[k] = toggle(draft[k] ?? [], i);
@@ -2202,6 +2247,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((k) => !advancedKeys.includes(k))) throw Error("Use only the listed advanced fields.");
         for (const key of advancedKeys) delete draft[key];
         Object.assign(draft, obj);
+        pendingPortal = null;
         changed();
         render();
         status("Advanced rules applied; playtest validates the full draft.", true);
@@ -2680,10 +2726,11 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         badge.setAttribute("aria-hidden", "true");
         button.append(badge);
       }
-      if (level.portal && (level.portal.entry === i || level.portal.exit === i)) {
-        const entry = level.portal.entry === i;
+      const pairs = portalPairs(level), pairIndex = pairs.findIndex((pair) => pair.entry === i || pair.exit === i);
+      if (pairIndex >= 0) {
+        const entry = pairs[pairIndex].entry === i;
         button.classList.add("portal", entry ? "portal-entry" : "portal-exit");
-        const badge = element("span", "portal-badge", entry ? "IN" : "OUT");
+        const badge = element("span", "portal-badge", (entry ? "IN" : "OUT") + (pairs.length > 1 ? pairIndex + 1 : ""));
         badge.setAttribute("aria-hidden", "true");
         button.append(badge);
       }
@@ -2778,7 +2825,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.portal?.entry === i ? ", portal entrance: clearing it activates the pair" : level.portal?.exit === i ? ", portal exit" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + portalPairs(level).map((pair, n) => pair.entry === i ? ", portal " + (n + 1) + " entrance: clearing it activates the pair" : pair.exit === i ? ", portal " + (n + 1) + " exit" : "").join("") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -3075,8 +3122,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
     if (config.track?.length)
       addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move" + (config.delivery ? "; cargo rides along." : "."));
-    if (config.portal)
-      addRule("portal", "Linked portals", "Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear.");
+    if (portalPairs(config).length)
+      addRule("portal", "Linked portals", portalPairs(config).length === 1 ? "Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear." : "Clear an IN tile to arm the numbered pair. After matches and tracks settle, armed pairs exchange simultaneously. New matches can arm other pairs. Each pair fires at most once per move.");
     if (config.freeSwapCells?.length)
       addRule("swap-pad", "Swap pad", "Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.");
     if (config.wishwell)

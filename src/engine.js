@@ -17,6 +17,9 @@ function rng(seed) {
   };
 }
 
+// Legacy single-pair configs keep their exact behavior. New configs may use an array.
+export const portalPairs = level => level.portals ?? (level.portal ? [level.portal] : []);
+
 export function validateLevel(level, {allowDraft = false} = {}) {
   const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level;
   const integer = Number.isSafeInteger;
@@ -80,10 +83,16 @@ export function validateLevel(level, {allowDraft = false} = {}) {
       delivery.start === delivery.destination)) {
     throw new Error('Invalid delivery goal: ' + id);
   }
-  // One pair of distinct stationary portal endpoints. Entry is a clear trigger.
-  if (portal !== undefined && (!portal || !integer(portal.entry) || !integer(portal.exit) ||
-      portal.entry === portal.exit || [portal.entry,portal.exit].some(cell=>cell<0||cell>=width*height))) {
-    throw new Error('Invalid portal pair: ' + id);
+  // Pairs have disjoint endpoints so simultaneous exchanges cannot conflict.
+  if ((portal !== undefined && level.portals !== undefined) ||
+      (level.portals !== undefined && !Array.isArray(level.portals)) ||
+      (portal !== undefined && !portal)) throw new Error('Invalid portal pair: ' + id);
+  const endpoints=new Set();
+  for (const pair of portalPairs(level)) {
+    if (!pair || !integer(pair.entry) || !integer(pair.exit) ||
+        pair.entry === pair.exit || [pair.entry,pair.exit].some(cell=>cell<0||cell>=width*height||endpoints.has(cell)))
+      throw new Error('Invalid portal pair: ' + id);
+    endpoints.add(pair.entry);endpoints.add(pair.exit);
   }
   // A wishwell is a stationary intake with its own at-least menu.
   if (wishwell !== undefined && (!wishwell || typeof wishwell !== 'object' ||
@@ -164,7 +173,7 @@ export const solved = state => !failed(state) && state.remaining.every(hits => h
 // impacts, warmth and well clears cannot lift it. Water, tracks, swap pads
 // and portals can break that invariant, so conservatively exempt those levels.
 export const cargoCannotRise = level => !hasWater(level) && !level.track?.length &&
-  !level.freeSwapCells?.length && !level.portal;
+  !level.freeSwapCells?.length && !portalPairs(level).length;
 function cargoPassedGoal(level,cargo){
   return cargo?.cell != null && cargoCannotRise(level) &&
     Math.floor(cargo.cell/level.width) > Math.floor(cargo.destination/level.width);
@@ -311,7 +320,8 @@ export function createGame(level, options) {
     let impactWave = false;
     let advanceTrack = trackSteps.length > 0;
     let intakePending = Boolean(wishwell), wellWave = false;
-    let checkPortal = Boolean(portal), portalTriggered = false;
+    const pairs=portalPairs(level), armed=new Set(), usedPairs=new Set();
+    let checkPortal = pairs.length > 0;
     while (hits.size || advanceTrack || checkPortal || intakePending) {
       if (!hits.size && advanceTrack) {
         // Advance exactly once, only after all swap-triggered cascades settle.
@@ -328,22 +338,24 @@ export function createGame(level, options) {
         hits = matched(level,b);
         continue;
       }
-      // Clearing the entrance, not simply swapping onto it, arms one
-      // exchange after the ordinary cascades and track have settled.
-      // Both physical identities move; traffic cannot recursively re-arm it.
+      // Clearing an entrance arms its exchange. After ordinary/track waves,
+      // all armed pairs exchange simultaneously. Resulting matches may arm
+      // previously unused pairs, but a pair can fire only once per move.
       if (!hits.size && checkPortal) {
-        checkPortal = false;
-        if (portalTriggered) {
-          const {entry,exit}=portal;
-          const before=recordWaves?capture():null;
-          const other=cell=>cell===entry?exit:cell===exit?entry:cell;
+        if (!armed.size) { checkPortal=false; continue; }
+        const before=recordWaves?capture():null, dest=new Map();
+        for (const index of armed) {
+          const {entry,exit}=pairs[index];
+          dest.set(entry,exit);dest.set(exit,entry);usedPairs.add(index);
           [b[entry],b[exit]]=[b[exit],b[entry]];
-          if(cargo)cargo.cell=other(cargo.cell);
-          if(frost)frost=new Set([...frost].map(other));
-          if(recordWaves)waves.push({kind:'portal',before,after:capture(),
-            hits:new Set(),targetHits:new Set(),shifts:[{from:entry,to:exit},{from:exit,to:entry}]});
-          hits=matched(level,b);
         }
+        armed.clear();
+        const other=cell=>dest.get(cell)??cell;
+        if(cargo)cargo.cell=other(cargo.cell);
+        if(frost)frost=new Set([...frost].map(other));
+        if(recordWaves)waves.push({kind:'portal',before,after:capture(),
+          hits:new Set(),targetHits:new Set(),shifts:[...dest].map(([from,to])=>({from,to}))});
+        hits=matched(level,b);
         continue;
       }
       // The well swallows precisely one settled occupant per valid move.
@@ -356,7 +368,8 @@ export function createGame(level, options) {
       }
       // Stop safely instead of silently changing a published seed. The
       // board after the preview is explicitly terminal, not a settled result.
-      if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
+      if (checkPortal) for (const [index,pair] of pairs.entries())
+        if(!usedPairs.has(index)&&hits.has(pair.entry))armed.add(index);
       if (waveCount === CASCADE_LIMIT) {
         return {state:{...previewState,unresolvedCascade:CASCADE_LIMIT},
           waves:recordWaves ? waves.slice(0,previewLength) : [],waveCount,

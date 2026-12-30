@@ -33,3 +33,30 @@ test('draft persists locally and strips unexpected fields on validated import',(
  saveDraft(storage,draft);assert.deepEqual(loadDraft(storage),draft);
  assert.equal(normalizeDraft({...draft,unexpected:'ignored'}).unexpected,undefined);
 });
+
+test('multiple portals exchange simultaneously and preserve frost and cargo',()=>{
+ const config=normalizeDraft({...defaultDraft(),seed:1,targets:[{cell:0,hits:30}],portals:[{entry:6,exit:14},{entry:1,exit:15}],frostedCells:[14],delivery:{start:15,destination:20}});
+ const game=createGame(config,{allowDraft:true}),state=game.start(),move=game.step(state,5,6);
+ const waves=move.waves.filter(w=>w.kind==='portal');
+ assert.equal(waves.length,1);
+ assert.equal(waves[0].shifts.length,4);
+ for(const {from,to} of waves[0].shifts)assert.equal(waves[0].after.board[to],waves[0].before.board[from]);
+ assert.deepEqual(waves[0].before.used,waves[0].after.used);
+ assert.equal(waves[0].after.delivery.cell,waves[0].shifts.find(s=>s.from===waves[0].before.delivery.cell)?.to??waves[0].before.delivery.cell);
+ for(const c of waves[0].before.frostedCells)assert(waves[0].after.frostedCells.includes(waves[0].shifts.find(s=>s.from===c)?.to??c));
+ assert.deepEqual(game.step(game.start(),5,6),move);
+ for(const portals of [null,[{entry:1,exit:2},{entry:2,exit:3}],[{entry:0,exit:0}]]) assert.throws(()=>normalizeDraft({...config,portals}),/Invalid portal pair/);
+ assert.throws(()=>normalizeDraft({...config,portal:{entry:0,exit:2}}),/Invalid portal pair/);
+});
+
+test('portal cascades arm unused pairs but cannot rearm the pair that just fired',()=>{
+ const config=normalizeDraft({...defaultDraft(),seed:1,targets:[{cell:0,hits:30}],portals:[{entry:6,exit:17},{entry:3,exit:20}]});
+ const game=createGame(config,{allowDraft:true}),state=game.start(),move=game.step(state,5,6),w=move.waves;
+ assert.deepEqual(w.map(wave=>wave.kind??'match'),['match','portal','match','match','portal']);
+ assert(w[2].hits.has(6)); // previously fired pair cannot arm again
+ assert(w[3].hits.has(3)); // different pair arms from cascade after the first
+ assert.deepEqual(w[1].shifts,[{from:6,to:17},{from:17,to:6}]);
+ assert.deepEqual(w[4].shifts,[{from:3,to:20},{from:20,to:3}]);
+ assert.equal(game.step(state,5,6,{recordWaves:false}).state.moves,move.state.moves);
+ assert.deepEqual(game.step(state,5,6,{recordWaves:false}).state,move.state);
+});

@@ -1,4 +1,4 @@
-import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree} from './engine.js';
+import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree, portalPairs} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
 import {createEditor} from './creator.js';
 import {createProgress} from './progress.js';
@@ -223,10 +223,11 @@ function makeBoard() {
       badge.setAttribute('aria-hidden','true');
       button.append(badge);
     }
-    if (level.portal && (level.portal.entry===i || level.portal.exit===i)) {
-      const entry=level.portal.entry===i;
+    const pairs=portalPairs(level), pairIndex=pairs.findIndex(pair=>pair.entry===i||pair.exit===i);
+    if (pairIndex>=0) {
+      const entry=pairs[pairIndex].entry===i;
       button.classList.add('portal',entry?'portal-entry':'portal-exit');
-      const badge=element('span','portal-badge',entry?'IN':'OUT');
+      const badge=element('span','portal-badge',(entry?'IN':'OUT')+(pairs.length>1?pairIndex+1:''));
       badge.setAttribute('aria-hidden','true');
       button.append(badge);
     }
@@ -326,7 +327,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       (protectedCell ? (breached ? ', protection broken' : ', protected tile') : '')+
       (trackDest.has(i) ? ', track moves '+trackDirection(i,trackDest.get(i))[1] : '')+
       (freeSwapSet.has(i) ? ', swap pad: match not required' : '')+
-      (level.portal?.entry === i ? ', portal entrance: clearing it activates the pair' : level.portal?.exit === i ? ', portal exit' : '')+
+      portalPairs(level).map((pair,n)=>pair.entry===i?', portal '+(n+1)+' entrance: clearing it activates the pair':pair.exit===i?', portal '+(n+1)+' exit':'').join('')+
       (level.wishwell?.cell === i ? ', Wishwell: eats one piece per move' : '')+
       (level.warmCells?.includes(i) ? ', warm tile: thaws a piece resting here after a move' : '')+
       (hasWater(level) ? isUnderwater(level,i) ? ', underwater: floats up' : ', air: falls down' : '')+
@@ -621,8 +622,8 @@ function renderSpecialRules(config) {
     addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
   if (config.track?.length)
     addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move' + (config.delivery ? '; cargo rides along.' : '.'));
-  if (config.portal)
-    addRule('portal','Linked portals','Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear.');
+  if (portalPairs(config).length)
+    addRule('portal','Linked portals',portalPairs(config).length===1?'Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear.':'Clear an IN tile to arm the numbered pair. After matches and tracks settle, armed pairs exchange simultaneously. New matches can arm other pairs. Each pair fires at most once per move.');
   if (config.freeSwapCells?.length)
     addRule('swap-pad','Swap pad','Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.');
   if (config.wishwell)

@@ -1,3 +1,4 @@
+import {portalPairs} from './engine.js';
 import {LEVELS} from './levels.js';
 import retired from './retired-levels.json' with {type:'json'};
 import {EXPERIMENTS} from './experiments.js';
@@ -61,7 +62,7 @@ export function mechanicTags(config) {
   if(config.track?.length)tags.push('Track');
   if(config.freeSwapCells?.length)tags.push('Swap pad');
   if(config.wishwell)tags.push('Wishwell');
-  if(config.portal)tags.push('Portals');
+  if(portalPairs(config).length)tags.push('Portals');
   if(config.waterline!==undefined)tags.push('Water');
   return tags;
 }

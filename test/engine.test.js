@@ -60,7 +60,7 @@ function play(level, path) {
         }
         if (wave.kind === 'track' || wave.kind === 'portal') {
           const rotation=wave.kind==='track'? new Map(level.track.map((cell,i)=>[cell,level.track[(i+1)%level.track.length]])) :
-            new Map([[level.portal.entry,level.portal.exit],[level.portal.exit,level.portal.entry]]);
+            new Map(wave.shifts.map(({from,to})=>[from,to]));
           coat=new Set([...coat].map(cell=>rotation.get(cell)??cell));
           assert.deepEqual(new Set(wave.after.frostedCells),coat);
           assert.equal(wave.before.pendingFrost,wave.after.pendingFrost);
@@ -101,7 +101,7 @@ function play(level, path) {
         assert.equal(wave.before.delivery.cell,tracked);
         if(tracked!==null){
           if (wave.kind === 'portal') {
-            tracked=tracked===level.portal.entry?level.portal.exit:tracked===level.portal.exit?level.portal.entry:tracked;
+            tracked=wave.shifts.find(shift=>shift.from===tracked)?.to??tracked;
           } else if (wave.kind === 'track') {
             const index=level.track.indexOf(tracked);
             if(index>=0)tracked=level.track[(index+1)%level.track.length];
