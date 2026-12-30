@@ -16,7 +16,7 @@ function fixture(id,revision,levels=LEVELS){
   return level;
 }
 const one=fixture('test-1',1),two=fixture('test-2',1),three=fixture('test-3',1),four=fixture('test-4',2);
-const fiveR2=fixture('test-5',2),six=fixture('test-6',1),seven=fixture('test-7',1),eightR2=fixture('test-8',2);
+const fiveR2=fixture('test-5',2,RETIRED_LEVELS),six=fixture('test-6',1),seven=fixture('test-7',1),eightR2=fixture('test-8',2);
 const nineR2=fixture('test-9',2),tenR3=fixture('test-10',3),elevenR2=fixture('frost-intro',2),twelve=fixture('test-11',1);
 const retired=(id,revision)=>fixture(id,revision,RETIRED_LEVELS);
 const nine=retired('test-9',1),ten=retired('test-10',1),eleven=retired('frost-intro',1);
@@ -204,7 +204,7 @@ test('intersecting horizontal and vertical matches inflict one hit per wave', ()
 
 test('every move count from gold through bronze is reachable in every published level', () => {
   const routes=JSON.parse(readFileSync(new URL('./medal-routes.json',import.meta.url),'utf8'));
-  for (const level of LEVELS) {
+  for (const level of [...LEVELS,...RETIRED_LEVELS.filter(l=>l.revision===2&&['test-5','test-25'].includes(l.id))]) {
     for(let moves=level.medals.gold;moves<=level.medals.bronze;moves++){
       const route=routes[level.id][moves];
       assert(route, level.id+' missing exact '+moves+'-move witness');
@@ -391,7 +391,7 @@ test('exact collection tracks overshoot through the whole cascade rather than ca
 
 
 test('settled exact residual of one or two is an irreversible match-only failure',()=>{
-  const level=EXPERIMENTS.find(l=>l.id==='experiment-05-five'),game=createGame(level),initial=game.start();
+  const level=LEVELS.find(l=>l.id==='experiment-05-five'),game=createGame(level),initial=game.start();
   for(const [move,rest] of [[[4,9],2],[[12,17],1],[[6,7],2]]){
     const result=game.step(initial,...move);
     assert.equal(result.state.collectionRemaining[0],rest);
@@ -1604,7 +1604,7 @@ test('warm tile thaws the physical cargo only after a complete valid move',()=>{
 
 
 test('revised level 25 requires landing at the sun instead of merely travelling across it',()=>{
-  const level=fixture('test-25',2),game=createGame(level),initial=game.start();
+  const level=fixture('test-25',2,RETIRED_LEVELS),game=createGame(level),initial=game.start();
   assert.equal(initial.delivery.cell,6);
   const bait=game.step(initial,10,11);
   assert.equal(bait.waveCount,1);

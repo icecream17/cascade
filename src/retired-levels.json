@@ -332,5 +332,103 @@
         5
       ]
     ]
+  },
+  {
+    "id": "test-5",
+    "revision": 2,
+    "title": "level 5",
+    "width": 6,
+    "height": 4,
+    "seed": 3063,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "star"
+    ],
+    "targets": [],
+    "collections": [
+      {
+        "shape": "circle",
+        "count": 4,
+        "mode": "exact"
+      },
+      {
+        "shape": "square",
+        "count": 6,
+        "mode": "exact"
+      }
+    ],
+    "medals": {
+      "gold": 4,
+      "silver": 6,
+      "bronze": 9
+    },
+    "solution": [
+      [
+        0,
+        1
+      ],
+      [
+        4,
+        10
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        9,
+        15
+      ]
+    ]
+  },
+  {
+    "id": "test-25",
+    "revision": 2,
+    "title": "level 25",
+    "width": 4,
+    "height": 5,
+    "seed": 5237,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "star"
+    ],
+    "targets": [],
+    "delivery": {
+      "start": 6,
+      "destination": 15
+    },
+    "frostedCells": [
+      6
+    ],
+    "warmCells": [
+      10
+    ],
+    "medals": {
+      "gold": 4,
+      "silver": 7,
+      "bronze": 12
+    },
+    "solution": [
+      [
+        8,
+        9
+      ],
+      [
+        10,
+        14
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        14,
+        18
+      ]
+    ]
   }
 ]

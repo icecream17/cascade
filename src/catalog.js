@@ -36,7 +36,11 @@ export function catalogRoute(hash) {
   if(group) return {group};
   if(path.startsWith('level=')) {
     try {
-      const config=ALL_LEVELS.find(l=>selectionKey(l)===decodeURIComponent(path.slice(6)));
+      const key=decodeURIComponent(path.slice(6));
+      // Plain links to these formerly live puzzles must still open the same
+      // board, now retired. A promoted experiment keeps its original link.
+      const legacy={ 'test-5':'test-5@2', 'test-25':'test-25@2' };
+      const config=ALL_LEVELS.find(l=>selectionKey(l)===(Object.hasOwn(legacy,key)?legacy[key]:key));
       if(config) return {level:config};
     } catch {}
   }

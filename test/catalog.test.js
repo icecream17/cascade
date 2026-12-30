@@ -20,7 +20,7 @@ test('chapter sizes and archive identity are independent of order',()=>{
     for(const move of level.solution)s=game.step(s,...move).state;
     assert(solved(s),level.title);
   }
-  assert.deepEqual(mechanicTags(LEVELS.find(l=>l.id==='test-25')),['Cargo','Frost','Warmth']);
+  assert.deepEqual(mechanicTags(LEVELS[24]),['Bubbles','Cargo','Frost','Warmth','Hearts','Water']);
   assert.deepEqual(mechanicTags(LEVELS.at(-1)),['Cargo','Portals']);
 });
 test('earlier versions retain separate saved medals',()=>{
@@ -36,20 +36,21 @@ test('earlier versions retain separate saved medals',()=>{
 });
 
 
-test('level 25 revision retains its original playable puzzle and separate best',()=>{
-  const old=ARCHIVE.find(l=>l.id==='test-25'&&l.revision===1);
-  const current=LEVELS.find(l=>l.id==='test-25');
-  assert.equal(old.title,'level 25 (v1)');
-  assert.equal(current.revision,2);
-  assert.equal(selectionKey(old),'test-25@1');
-  assert.equal(selectionKey(current),'test-25');
-  let saved=JSON.stringify({'test-25@1':3});
-  const progress=createProgress({getItem:()=>saved,setItem:(_,v)=>{saved=v;}},ALL_LEVELS);
-  assert.equal(progress.best(old),3);
-  assert.equal(progress.best(current),null);
-  assert(progress.record(current,4));
-  assert.equal(progress.best(old),3);
-  assert.equal(progress.best(current),4);
+test('promotions preserve experiment progress, archive both original revisions and legacy URLs',()=>{
+  assert.equal(EXPERIMENTS.length,14);
+  for(const [n,id] of [[5,'experiment-05-five'],[25,'experiment-25-water-warmth']]){
+    const current=LEVELS[n-1],old1=ARCHIVE.find(l=>l.id==='test-'+n&&l.revision===1),old2=ARCHIVE.find(l=>l.id==='test-'+n&&l.revision===2);
+    assert.equal(current.id,id);assert.equal(current.revision,1);assert.equal(current.title,'level '+n);
+    assert.equal(current.proposedFor,undefined);
+    assert.equal(old1.title,'level '+n+' (v1)');assert.equal(old2.title,'level '+n+' (v2)');
+    let saved=JSON.stringify({[id+'@1']:current.medals.gold,['test-'+n+'@1']:old1.medals.gold,['test-'+n+'@2']:old2.medals.silver});
+    const progress=createProgress({getItem:()=>saved,setItem:(_,v)=>{saved=v;}},ALL_LEVELS);
+    assert.equal(progress.best(current),current.medals.gold);assert.equal(progress.best(old1),old1.medals.gold);assert.equal(progress.best(old2),old2.medals.silver);
+    assert.equal(catalogRoute('#level='+id).level,current);
+    assert.equal(catalogRoute('#level=test-'+n).level,old2);
+    assert.equal(catalogRoute('#level='+encodeURIComponent('test-'+n+'@1')).level,old1);
+    assert.equal(catalogRoute('#level='+encodeURIComponent('test-'+n+'@2')).level,old2);
+  }
 });
 
 test('test chapter is independent from main and archive medals and routes',()=>{

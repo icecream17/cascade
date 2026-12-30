@@ -1,8 +1,8 @@
 # Test chapter: search for standout puzzles
 
-These are comparative prototypes, not promoted replacements or confirmed S-tier
-levels. Main levels 1–26 and Earlier versions are unchanged. Each experimental
-level has an independent ID/revision and medal record. The test chapter names
+These are comparative prototypes, not confirmed S-tier levels. Two designs were
+promoted after Steven’s playtest (5 and 25); the other 14 remain in Test.
+Each experimental design has an independent ID/revision and medal record. The test chapter names
 the intended comparison rather than giving a hint. **The following notes are
 for authors and can spoil the intended insights.**
 
@@ -37,11 +37,11 @@ problem of *how* to realize it.
 
 ## Review of original levels and proposed comparisons
 
-Every numbered level was considered. All test designs below use already
+Every numbered level was considered. All 16 originally tested designs below use already
 introduced mechanics; several combine mechanics in a substantially different
 way. Gold lengths and every move count through bronze were independently
-witnessed; the routes are in `test/experiment-routes.json` (gold keys live in
-`src/experiments.js`).
+witnessed; the remaining test routes are in `test/experiment-routes.json` (gold keys in
+`src/experiments.js`); promoted routes moved to the main witness file.
 
 | Original | Test chapter comparison or reason to retain |
 | --- | --- |
@@ -49,7 +49,7 @@ witnessed; the routes are in `test/experiment-routes.json` (gold keys live in
 | 2 | **Double hit**, 5×5, G3. Compare attacking a double layer twice with creating two distinct waves through it in one turn. A candidate with two exact gold histories. |
 | 3 | Retain: the difficult bottom-right target already prompted independent queue planning in playtest. A double-bubble concept was explored but offered a weaker decision. |
 | 4 | Benchmark; no replacement sought. A useful lesson in seeing a diagonal instead of mentally restricting matches to straight lines. |
-| 5 | **Five hearts**, 5×5, G4. Exact five hearts require a nontrivial match geometry rather than generic multiples of three; exact squares must then coexist with restraint. |
+| 5 | **Promoted: Five hearts**, 5×5, G4. Exact five hearts require a nontrivial match geometry rather than generic multiples of three; exact squares must then coexist with restraint. |
 | 6 | **Borrowing the center**, 5×5, G4. Protected terrain is safe to swap through but cannot be cleared; an attractive multi-target move breaks protection. |
 | 7 | **Precision landing**, 4×7, G5. A heavy impact landing at the wrong depth can break the protected cell; the final match-plus-impact can remove both layers. Heavies introduce a hazard, not merely faster progress. |
 | 8 | **Four hearts**, 5×5, G5. Two quite different exact-count plans: ordinary geometric heart match or diagonal plus heavy impact; the latter makes a compelling use of the combination without demanding one opaque path. |
@@ -69,7 +69,7 @@ witnessed; the routes are in `test/experiment-routes.json` (gold keys live in
 | 22 | Retain: the four distinct offerings already demand preparation and timing; user found it very hard but solved. Improve only with distinctly different feeding plans. |
 | 23 | **Six wishes**, 6×5, G6. Two distant layers compete with six offering opportunities; a seemingly convenient direct feed can cost a perfect schedule. |
 | 24 | Retain dual-gravity introduction. Future designs should use a cross-surface match, two rival refill sources, or precise supports rather than clearing frost monotonically. |
-| 25 | **Against the current**, 6×6, G6. Underwater cargo must stop precisely on warmth before a lateral delivery; premature ascent sacrifices that landing. A remote bubble competes for turns. |
+| 25 | **Promoted: Against the current**, 6×6, G6. Underwater cargo must stop precisely on warmth before a lateral delivery; premature ascent sacrifices that landing. A remote bubble competes for turns. |
 | 26 | **Portal timing**, 6×5, G4. No cargo: choose when to transfer an ordinary piece and create a remote match, rather than activate the one obvious transportation route. |
 
 ### Implementing the test chapter
@@ -143,4 +143,58 @@ some ratings, but another perspective may still be useful.
 The Double hit experiment has a second three-move gold route with additional
 clears on its final move, but it is not yet clear whether that extra cascade
 makes for a better replay. Don't change test demonstrations purely to maximize
-clear count. No test design was promoted on these ratings.
+clear count. No test design was promoted solely on these ratings.
+
+
+## Promotion decisions — 30 December 2026
+
+Steven explicitly preferred Five hearts (5) and Against the current (25). Both
+are now in the main chapter positions, without changing any mechanics, seeds,
+routes, medals, stable IDs or revisions. Their former main puzzles remain in
+Earlier versions as v2, with separate original progress keys. Old experiment
+links still select the promoted puzzle; plain old main IDs still resolve to
+the retired board they identified. The other 14 alternatives remain in Test:
+harder, more logical, or simply different does not yet establish superiority.
+There are still 26 main levels, and now nine archived fixtures.
+
+## Design experiments / reducing short-solve bias
+
+The pre-promotion audit's 17/26 exactly-four and 21/26 at most-four golds
+reflect partly the cost of deeper exact BFS and selection among easy seeds,
+not a design goal. Promoting 25 helps, but does not by itself change that
+authoring bias. For the next roughly six non-tutorial concepts, deliberately
+explore two 7–10 move and two 5–7 move candidates (not a hard quota).
+Require two causally linked meaningful choices, an enticing shortcut or
+alternative near-gold, and one or two memorable visual payoffs. Design the
+intermediate milestones and end payoff before searching seeds. Consider an
+optional deterministic authored initial board or finite visible refill prefix
+with a fixed seed for the remainder, or goal-directed backward/beam search
+followed by exact proof where tractable; these are authoring ideas, not existing
+rules. Gold is the best known route, not necessarily a proved optimum.
+Compare rule-aware one-, two-, and three-move lookahead and blind human play.
+Reject padding, forced legal moves, or long cascades whose consequences are
+hidden rather than strategically legible.
+
+Candidate directions (not implemented):
+- Breakable glass support edge (near-term favorite): heavy piece opens the
+  route, but collapsing a shelf too early destroys a future opportunity.
+- Track-fed no-refill dry bay: prepare a piece before a track deposits it into
+  an otherwise empty chamber.
+- Transforming edge: a crossing changes shape, not cargo identity; manufacture
+  the precise match needed.
+- Clear-triggered reversible queue valve or track junction: choose when to
+  redirect one visible deterministic stream.
+- Frost as a resource to extinguish or allow passage, rather than only remove;
+  two frozen objects meet at the waterline across independent refill queues.
+- One-shot delayed fuse arms on a clear and blasts after the next valid settled
+  move; prepare for that bounded event.
+- Mosaic final-state objective: arrange visible shapes without matching away
+  the design. Wild later idea: moving mirrors/light path plus a normal goal.
+
+Older Wishwell variations remain lower priority; making the square's ability
+consistent is still a proposed migration, not an implemented change.
+
+For larger levels (~20+ moves), try 8×8 or 10×8 boards with strategic stages
+and local tactical decisions rather than one twenty-move mental calculation.
+Gold remains best known; generous recovery, undo and replay speed become
+especially valuable, while short gems remain a useful contrast.

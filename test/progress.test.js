@@ -81,9 +81,9 @@ test('revised levels 5, 8 and 10 ignore old records while unchanged chapter leve
   })]]);
   const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
   const progress=createProgress(storage,LEVELS);
-  const selected=['test-4','test-5','test-6','test-7','test-8','test-9','test-10','frost-intro','test-11','test-13'].map(id=>LEVELS.find(level=>level.id===id));
+  const selected=['test-4','experiment-05-five','test-6','test-7','test-8','test-9','test-10','frost-intro','test-11','test-13'].map(id=>LEVELS.find(level=>level.id===id));
   assert.deepEqual(selected.map(progress.best),[3,null,4,4,null,4,null,5,4,4]);
-  for(const id of ['test-5','test-8','test-10']){
+  for(const id of ['experiment-05-five','test-8','test-10']){
     const level=LEVELS.find(level=>level.id===id);
     assert(progress.record(level,level.medals.gold));
   }
