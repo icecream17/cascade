@@ -1,5 +1,6 @@
 import {LEVELS} from './levels.js';
 import retired from './retired-levels.json' with {type:'json'};
+import {EXPERIMENTS} from './experiments.js';
 
 // Display order is separate from progress identity. Reordering never
 // changes a seed, revision, or a saved medal.
@@ -8,18 +9,38 @@ export const ARCHIVE = retired.map(level => ({
   ...level,
   title: level.title.replace(/^test /,'') + ' (v'+level.revision+')',
 })).sort((a,b)=>Number(a.title.match(/\d+/)[0])-Number(b.title.match(/\d+/)[0])||a.revision-b.revision);
-export const ALL_LEVELS = [...LEVELS,...ARCHIVE];
-const liveRevisions = new Map(LEVELS.map(config=>[config.id,config.revision]));
+export const ALL_LEVELS = [...LEVELS,...EXPERIMENTS,...ARCHIVE];
+const liveRevisions = new Map([...LEVELS,...EXPERIMENTS].map(config=>[config.id,config.revision]));
 export const selectionKey = config => liveRevisions.get(config.id) === config.revision ? config.id : config.id+'@'+config.revision;
 export function chapterGroups(levels=LEVELS) {
   const groups=[];
   let offset=0, i=0;
   while(offset<levels.length){
     const size=CHAPTER_SIZES[i]??100;
-    groups.push({title:'Chapter '+(i+1),levels:levels.slice(offset,offset+size),start:offset+1,end:Math.min(offset+size,levels.length)});
+    groups.push({id:'chapter-'+(i+1),title:'Chapter '+(i+1),levels:levels.slice(offset,offset+size),start:offset+1,end:Math.min(offset+size,levels.length)});
     offset+=size;i++;
   }
   return groups;
+}
+export function catalogGroups() {
+  return [...chapterGroups(),
+    {id:'test',title:'Test chapter',levels:EXPERIMENTS,note:'Playable alternative designs. These do not replace the main levels.'},
+    {id:'archive',title:'Earlier versions',levels:ARCHIVE,note:'Retired designs. Their medals remain separate.'},
+  ];
+}
+// A level URL always uses the version-aware selection key. Screen hashes
+// are separate from level IDs and remain stable after a chapter reorder.
+export function catalogRoute(hash) {
+  const path=hash.replace(/^#/,'');
+  const group=catalogGroups().find(g=>g.id===path);
+  if(group) return {group};
+  if(path.startsWith('level=')) {
+    try {
+      const config=ALL_LEVELS.find(l=>selectionKey(l)===decodeURIComponent(path.slice(6)));
+      if(config) return {level:config};
+    } catch {}
+  }
+  return {};
 }
 export function mechanicTags(config) {
   const tags=[];

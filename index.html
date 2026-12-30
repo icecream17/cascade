@@ -140,7 +140,7 @@
   @media(prefers-reduced-motion:reduce){.shape{transition:none}}
   header{margin-bottom:12px}
   .level-picker{display:flex;align-items:center;gap:8px;font-size:14px}
-  #level-select{width:100%;min-width:0;padding:6px;border:1px solid var(--edge);border-radius:5px;background:var(--surface);color:var(--ink)}
+  .level-kicker{font-size:13px;line-height:1.3;opacity:.85}
   .medals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:10px 0}
   .medal{background:var(--surface);border:1px solid var(--edge);text-align:center;padding:5px 2px;border-radius:5px;font-size:13px}
   .medal b{display:block;font-size:14px}
@@ -196,27 +196,52 @@
 .warm-badge{position:absolute;right:2px;top:2px;display:grid;place-items:center;width:19px;height:19px;line-height:1;border-radius:50%;font-size:16px;font-weight:850;background:var(--warm);color:var(--surface);z-index:2;pointer-events:none}
 .rule-row[data-rule="warm"] .rule-icon{background:var(--warm-tile);color:var(--warm);border:1px solid var(--warm);border-radius:50%;font-size:18px}
 .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-#levels-open,#levels-close,.catalog-tab{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:7px 10px;cursor:pointer;font-weight:650;white-space:nowrap}
-#level-catalog{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:16px;width:min(640px,calc(100% - 24px));max-height:calc(100% - 24px);box-shadow:0 8px 30px #0004;overflow:auto}
-#level-catalog::backdrop{background:#0008}
-.catalog-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.catalog-header h2{font-size:22px;margin:0}
-.catalog-header p{margin:2px 0 8px}
-#catalog-chapters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}
-.catalog-tab[aria-pressed=true]{background:var(--selection);color:var(--surface);border-color:var(--selection)}
-#catalog-content h3{margin:0;font-size:17px}
-#catalog-content>p{margin:3px 0 9px}
+/* A full entry screen, with real navigation rather than a long select. */
+#game-screen[hidden],#level-catalog[hidden]{display:none!important}
+#level-catalog{max-width:760px;margin:0 auto;padding:clamp(6px,2vw,18px) 0 20px}
+.catalog-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--edge)}
+.catalog-brand{display:flex;align-items:center;gap:9px}
+.catalog-brand h1{font-size:clamp(25px,5vw,34px);letter-spacing:-.035em;margin:0}
+.catalog-logo{display:grid;grid-template-columns:repeat(2,13px);gap:3px;transform:rotate(-8deg)}
+.catalog-logo .shape{width:13px;height:13px}
+.catalog-unlocked{font-size:12px;font-weight:600;color:var(--success);white-space:nowrap}
+.catalog-heading{font-size:22px;margin:6px 0 10px;letter-spacing:-.02em}
+.catalog-lab-heading{font-size:17px;margin:24px 0 10px}
+.chapter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chapter-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:15px;background:var(--surface);color:var(--ink);text-align:left;border:1px solid var(--edge);border-radius:12px;cursor:pointer}
+.chapter-card:hover,.chapter-card:focus-visible{border-color:var(--selection)}
+.chapter-number{width:44px;height:44px;border-radius:9px;background:var(--tile);color:var(--selection);display:grid;place-items:center;border:1px solid var(--edge);font-weight:780;font-size:25px;letter-spacing:-.03em}
+.chapter-card:is([data-group=test],[data-group=archive]) .chapter-number{font-size:10px}
+.chapter-card[data-group=test] .chapter-number{background:var(--portal-in-tile);color:var(--portal-in);border-color:var(--portal-in)}
+.chapter-copy{display:grid;gap:4px;min-width:0}
+.chapter-copy strong{font-size:16px;line-height:1.15}
+.chapter-description{font-size:12px;line-height:1.3;opacity:.9}
+.chapter-meter{display:block;height:5px;background:var(--tile);border-radius:10px;overflow:hidden;margin-top:4px}
+.chapter-meter span{display:block;height:100%;background:var(--success)}
+.chapter-progress{font-size:12px;line-height:1.25;font-weight:650}
+.chapter-chevron{font-size:24px;color:var(--selection);opacity:.9}
+#levels-open,.catalog-back{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:8px 12px;cursor:pointer;font-weight:650;white-space:nowrap;min-height:40px}
+.catalog-back{margin-bottom:12px}
+.catalog-group-intro{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.catalog-group-intro .catalog-heading{margin:4px 0}
+.catalog-summary{font-size:13px;font-weight:650;margin:0 0 8px}
+.catalog-note{font-size:14px;margin:6px 0 12px;opacity:.9}
 .catalog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.level-card{display:flex;flex-direction:column;align-items:start;text-align:left;gap:5px;min-width:0;min-height:92px;padding:10px;border:1px solid var(--edge);border-radius:8px;color:var(--ink);background:var(--tile);cursor:pointer}
-.level-card strong{font-size:16px}
+.level-card{display:flex;flex-direction:column;align-items:start;text-align:left;gap:5px;min-width:0;min-height:100px;padding:12px;border:1px solid var(--edge);border-radius:10px;color:var(--ink);background:var(--surface);cursor:pointer}
+.level-card strong{font-size:16px;line-height:1.2;overflow-wrap:anywhere}
 .level-card .card-tags{font-size:12px;line-height:1.3;opacity:.9}
+.level-card .card-origin{font-size:11px;line-height:1.2;color:var(--portal-in);font-weight:700}
 .level-card .card-best{margin-top:auto;font-size:12px;font-weight:700}
 .level-card[data-medal=gold] .card-best{color:var(--mark)}
 .level-card[data-medal=silver] .card-best,.level-card[data-medal=bronze] .card-best{color:var(--success)}
 .level-card[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
 .level-card:hover{border-color:var(--selection)}
-@media(max-width:480px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#level-catalog{padding:12px}}
-
+@media(max-width:570px){
+  .chapter-grid{grid-template-columns:minmax(0,1fr)}
+  .chapter-card{padding:13px}
+  .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .catalog-header{margin-bottom:16px}
+}
 /* A linked portal's role is distinguishable by text, shape and color. */
 :root{--portal-in:#6b359c;--portal-in-tile:#e8daf8;--portal-out:#126a6c;--portal-out-tile:#cfe9e9}
 @media(prefers-color-scheme:dark){:root{--portal-in:#d3abff;--portal-in-tile:#443158;--portal-out:#81e6df;--portal-out-tile:#263f48}}
@@ -229,10 +254,10 @@
 </style>
 </head>
 <body>
-<main>
+<main id="game-screen" hidden>
   <header>
-    <div class="level-picker"><button type="button" id="levels-open" aria-haspopup="dialog">Levels</button><label for="level-select" class="visually-hidden">Quick level selection</label><select id="level-select"></select></div>
-    <h1 id="level-title">Cascade</h1>
+    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span></div>
+    <h1 id="level-title" tabindex="-1">Cascade</h1>
     <p id="instructions"></p>
     <aside id="special-rules" aria-label="Special rules" hidden></aside>
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
@@ -260,14 +285,13 @@
   <div id="best" role="status"></div>
   </div>
 </main>
-<dialog id="level-catalog" aria-labelledby="catalog-title">
+<section id="level-catalog" aria-label="Level selection">
   <div class="catalog-header">
-    <div><h2 id="catalog-title">Choose a level</h2><p class="sub">All levels are unlocked.</p></div>
-    <button type="button" id="levels-close">Close</button>
+    <div class="catalog-brand"><span class="catalog-logo" aria-hidden="true"><span class="shape" data-kind="circle"></span><span class="shape" data-kind="square"></span><span class="shape" data-kind="triangle"></span><span class="shape" data-kind="star"></span></span><h1>Cascade</h1></div>
+    <span class="catalog-unlocked">All levels unlocked</span>
   </div>
-  <div id="catalog-chapters" role="group" aria-label="Chapter"></div>
   <div id="catalog-content"></div>
-</dialog>
+</section>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
   <p id="solution-confirm-text">This starts over and plays the moves that solve the puzzle. It won’t earn a medal.</p>
@@ -1396,25 +1420,282 @@
     }
   ];
 
+  // src/experiments.js
+  var EXPERIMENTS = [
+    {
+      id: "experiment-01-order",
+      revision: 1,
+      title: "Two sides",
+      proposedFor: 1,
+      width: 5,
+      height: 5,
+      seed: 105,
+      shapes: ["circle", "square", "triangle", "star"],
+      targets: [{ "cell": 4, "hits": 1 }, { "cell": 10, "hits": 1 }, { "cell": 20, "hits": 1 }],
+      medals: { "gold": 4, "silver": 6, "bronze": 10 },
+      solution: [[12, 13], [13, 14], [2, 7], [15, 16]]
+    },
+    {
+      id: "experiment-02-double",
+      revision: 1,
+      title: "Double hit",
+      proposedFor: 2,
+      width: 5,
+      height: 5,
+      seed: 178,
+      shapes: ["circle", "square", "triangle", "star"],
+      targets: [{ "cell": 7, "hits": 2 }, { "cell": 10, "hits": 1 }, { "cell": 24, "hits": 1 }],
+      medals: { "gold": 3, "silver": 6, "bronze": 10 },
+      solution: [[11, 16], [7, 8], [18, 19]]
+    },
+    {
+      id: "experiment-05-five",
+      revision: 1,
+      title: "Five hearts",
+      proposedFor: 5,
+      width: 5,
+      height: 5,
+      seed: 7,
+      shapes: ["circle", "square", "triangle", "heart"],
+      targets: [],
+      collections: [{ "shape": "heart", "count": 5, "mode": "exact" }, { "shape": "square", "count": 6, "mode": "exact" }],
+      medals: { "gold": 4, "silver": 6, "bronze": 9 },
+      solution: [[6, 11], [7, 12], [2, 7], [12, 13]]
+    },
+    {
+      id: "experiment-06-protected",
+      revision: 1,
+      title: "Borrowing the center",
+      proposedFor: 6,
+      width: 5,
+      height: 5,
+      seed: 14,
+      shapes: ["circle", "square", "triangle", "star"],
+      targets: [{ "cell": 4, "hits": 1 }, { "cell": 10, "hits": 1 }, { "cell": 20, "hits": 1 }],
+      protectedCells: [12],
+      medals: { "gold": 4, "silver": 7, "bronze": 9 },
+      solution: [[10, 15], [12, 17], [6, 7], [22, 23]]
+    },
+    {
+      id: "experiment-07-ledge",
+      title: "Precision landing",
+      proposedFor: 7,
+      revision: 1,
+      width: 4,
+      height: 7,
+      seed: 26,
+      shapes: ["circle", "square", "triangle", "trapezoid"],
+      targets: [{ "cell": 17, "hits": 2 }, { "cell": 27, "hits": 2 }, { "cell": 3, "hits": 1 }],
+      protectedCells: [21],
+      medals: { "gold": 5, "silver": 7, "bronze": 11 },
+      solution: [[13, 17], [2, 6], [14, 15], [13, 14], [18, 19]]
+    },
+    {
+      id: "experiment-08-four-hearts",
+      title: "Four hearts",
+      proposedFor: 8,
+      revision: 1,
+      width: 5,
+      height: 5,
+      seed: 21,
+      shapes: ["circle", "square", "triangle", "heart", "trapezoid"],
+      targets: [{ "cell": 20, "hits": 1 }, { "cell": 4, "hits": 1 }],
+      collections: [{ "shape": "heart", "count": 4, "mode": "exact" }],
+      medals: { "gold": 5, "silver": 7, "bronze": 10 },
+      solution: [[8, 9], [3, 4], [16, 17], [3, 4], [16, 21]]
+    },
+    {
+      id: "experiment-09-crossing",
+      title: "Crossing routes",
+      proposedFor: 9,
+      revision: 1,
+      width: 6,
+      height: 5,
+      seed: 1,
+      shapes: ["circle", "square", "triangle", "star"],
+      targets: [{ "cell": 24, "hits": 1 }],
+      delivery: { "start": 7, "destination": 22 },
+      medals: { "gold": 6, "silver": 9, "bronze": 12 },
+      solution: [[27, 28], [1, 7], [13, 14], [14, 15], [26, 27], [15, 16]]
+    },
+    {
+      id: "experiment-13-two",
+      title: "Two, exactly",
+      proposedFor: 13,
+      revision: 1,
+      width: 5,
+      height: 5,
+      seed: 18,
+      shapes: ["circle", "square", "triangle", "trapezoid"],
+      targets: [],
+      collections: [{ "shape": "circle", "count": 2, "mode": "exact" }, { "shape": "square", "count": 8 }],
+      medals: { "gold": 5, "silver": 7, "bronze": 10 },
+      solution: [[7, 8], [12, 13], [16, 21], [8, 13], [19, 24]]
+    },
+    {
+      id: "experiment-14-synchronised",
+      title: "Synchronised arrivals",
+      proposedFor: 14,
+      revision: 1,
+      width: 4,
+      height: 5,
+      seed: 111,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [],
+      medals: { "gold": 5, "silver": 8, "bronze": 12 },
+      solution: [[10, 11], [14, 15], [9, 13], [2, 6], [9, 10]],
+      frostedCells: [14, 15, 18, 19],
+      frostedRefills: [{ "col": 0, "index": 0 }, { "col": 1, "index": 1 }, { "col": 2, "index": 0 }]
+    },
+    {
+      id: "experiment-15-heart-budget",
+      title: "Heart budget",
+      revision: 1,
+      width: 5,
+      height: 5,
+      seed: 93,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [],
+      medals: { "gold": 5, "silver": 9, "bronze": 12 },
+      solution: [[8, 13], [12, 13], [12, 17], [9, 14], [17, 18]],
+      frostedCells: [12, 13, 14, 17, 18, 19, 22, 23, 24],
+      collections: [{ "shape": "heart", "count": 6, "mode": "exact" }],
+      proposedFor: 15
+    },
+    {
+      id: "experiment-16-precision-passage",
+      title: "Precision passage",
+      revision: 1,
+      width: 4,
+      height: 6,
+      seed: 31,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [],
+      medals: { "gold": 6, "silver": 8, "bronze": 9 },
+      solution: [[14, 18], [16, 20], [10, 11], [11, 15], [8, 9], [13, 14]],
+      squareBlocks: true,
+      delivery: { "start": 5, "destination": 14 },
+      collections: [{ "shape": "square", "count": 4, "mode": "exact" }],
+      proposedFor: 16
+    },
+    {
+      id: "experiment-19-moving-ice",
+      title: "Moving ice",
+      revision: 1,
+      width: 5,
+      height: 5,
+      seed: 194,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [],
+      medals: { "gold": 6, "silver": 9, "bronze": 12 },
+      solution: [[16, 21], [13, 14], [14, 19], [11, 12], [12, 13], [12, 13]],
+      track: [6, 7, 8, 13, 18, 17, 16, 11],
+      frostedCells: [12, 13, 14, 17, 18, 19, 22, 23, 24],
+      protectedCells: [6],
+      proposedFor: 19
+    },
+    {
+      id: "experiment-20-pad-precision",
+      revision: 1,
+      title: "Prepare the four",
+      proposedFor: 20,
+      width: 5,
+      height: 5,
+      seed: 8,
+      shapes: ["circle", "square", "triangle", "star"],
+      freeSwapCells: [12],
+      collections: [{ "shape": "circle", "count": 4, "mode": "exact" }, { "shape": "square", "count": 6, "mode": "exact" }],
+      targets: [{ "cell": 24, "hits": 1, "mode": "nearby" }],
+      medals: { "gold": 5, "silver": 7, "bronze": 10 },
+      solution: [[8, 13], [11, 12], [13, 18], [7, 12], [16, 17]]
+    },
+    {
+      id: "experiment-23-wishwell",
+      revision: 1,
+      title: "Six wishes",
+      proposedFor: 23,
+      width: 6,
+      height: 5,
+      seed: 2,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [{ "cell": 7, "hits": 1 }, { "cell": 29, "hits": 1 }],
+      wishwell: { "cell": 20, "wishes": [{ "shape": "square", "count": 2 }, { "shape": "star", "count": 2 }, { "shape": "heart", "count": 2 }] },
+      freeSwapCells: [14],
+      medals: { "gold": 6, "silver": 8, "bronze": 11 },
+      solution: [[9, 15], [8, 14], [21, 27], [8, 9], [16, 22], [14, 20]]
+    },
+    {
+      id: "experiment-25-water-warmth",
+      revision: 1,
+      title: "Against the current",
+      proposedFor: 25,
+      width: 6,
+      height: 6,
+      waterline: 3,
+      seed: 10,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      delivery: { "start": 31, "destination": 20 },
+      frostedCells: [31],
+      warmCells: [25],
+      targets: [{ "cell": 5, "hits": 1, "mode": "nearby" }],
+      medals: { "gold": 6, "silver": 8, "bronze": 10 },
+      solution: [[4, 5], [16, 22], [7, 8], [13, 19], [6, 7], [19, 20]]
+    },
+    {
+      id: "experiment-26-portal-timing",
+      revision: 1,
+      title: "Portal timing",
+      proposedFor: 26,
+      width: 6,
+      height: 5,
+      seed: 559,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      portal: { "entry": 8, "exit": 28 },
+      targets: [{ "cell": 28, "hits": 1 }, { "cell": 0, "hits": 1 }, { "cell": 23, "hits": 1 }],
+      medals: { "gold": 4, "silver": 6, "bronze": 10 },
+      solution: [[12, 13], [18, 24], [19, 20], [20, 21]]
+    }
+  ];
+
   // src/catalog.js
   var CHAPTER_SIZES = [10, 15, 20, 25, 30];
   var ARCHIVE = retired_levels_default.map((level2) => ({
     ...level2,
     title: level2.title.replace(/^test /, "") + " (v" + level2.revision + ")"
   })).sort((a, b) => Number(a.title.match(/\d+/)[0]) - Number(b.title.match(/\d+/)[0]) || a.revision - b.revision);
-  var ALL_LEVELS = [...LEVELS, ...ARCHIVE];
-  var liveRevisions = new Map(LEVELS.map((config) => [config.id, config.revision]));
+  var ALL_LEVELS = [...LEVELS, ...EXPERIMENTS, ...ARCHIVE];
+  var liveRevisions = new Map([...LEVELS, ...EXPERIMENTS].map((config) => [config.id, config.revision]));
   var selectionKey = (config) => liveRevisions.get(config.id) === config.revision ? config.id : config.id + "@" + config.revision;
   function chapterGroups(levels = LEVELS) {
     const groups = [];
     let offset = 0, i = 0;
     while (offset < levels.length) {
       const size = CHAPTER_SIZES[i] ?? 100;
-      groups.push({ title: "Chapter " + (i + 1), levels: levels.slice(offset, offset + size), start: offset + 1, end: Math.min(offset + size, levels.length) });
+      groups.push({ id: "chapter-" + (i + 1), title: "Chapter " + (i + 1), levels: levels.slice(offset, offset + size), start: offset + 1, end: Math.min(offset + size, levels.length) });
       offset += size;
       i++;
     }
     return groups;
+  }
+  function catalogGroups() {
+    return [
+      ...chapterGroups(),
+      { id: "test", title: "Test chapter", levels: EXPERIMENTS, note: "Playable alternative designs. These do not replace the main levels." },
+      { id: "archive", title: "Earlier versions", levels: ARCHIVE, note: "Retired designs. Their medals remain separate." }
+    ];
+  }
+  function catalogRoute(hash) {
+    const path = hash.replace(/^#/, "");
+    const group = catalogGroups().find((g) => g.id === path);
+    if (group) return { group };
+    if (path.startsWith("level=")) {
+      try {
+        const config = ALL_LEVELS.find((l) => selectionKey(l) === decodeURIComponent(path.slice(6)));
+        if (config) return { level: config };
+      } catch {
+      }
+    }
+    return {};
   }
   function mechanicTags(config) {
     const tags = [];
@@ -1648,65 +1929,104 @@
     const best = progress.best(config);
     return best === null ? "Not cleared" : capitalize(medalFor(config, best)) + " \xB7 " + moveLabel(best);
   }
-  function renderPicker() {
-    const groups = [...chapterGroups(), { title: "Earlier versions", levels: ARCHIVE }];
-    $("level-select").replaceChildren(...groups.map(({ title, levels }) => {
-      const group = element("optgroup");
-      group.label = title;
-      for (const config of levels) {
-        const option = element("option", null, config.title + " \u2014 " + bestLabel(config));
-        option.value = selectionKey(config);
-        group.append(option);
-      }
-      return group;
-    }));
-    $("level-select").value = selectionKey(level);
+  function renderBest() {
     $("best").textContent = "Personal best: " + bestLabel(level);
   }
-  function renderCatalog(groupIndex) {
-    const groups = [...chapterGroups(), { title: "Earlier versions", levels: ARCHIVE }];
-    const current = groups.findIndex((group2) => group2.levels.includes(level));
-    const index = groupIndex ?? Math.max(0, current);
-    $("catalog-chapters").replaceChildren(...groups.map((group2, i) => {
-      const button = element("button", "catalog-tab", group2.title);
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(i === index));
-      button.addEventListener("click", () => {
-        renderCatalog(i);
-        $("catalog-chapters").children[i].focus();
-      });
-      return button;
-    }));
-    const group = groups[index], archive = index === groups.length - 1;
-    const heading = element("h3", null, group.title);
+  function groupSummary(group) {
     const cleared = group.levels.filter((config) => progress.best(config) !== null).length;
     const gold = group.levels.filter((config) => medalFor(config, progress.best(config)) === "gold").length;
-    const summary = element("p", "sub", archive ? "Retired designs; medals are kept separately." : cleared + " / " + group.levels.length + " cleared \xB7 " + gold + " gold");
+    return { cleared, gold, total: group.levels.length, text: cleared + " / " + group.levels.length + " cleared \xB7 " + gold + " gold" };
+  }
+  function openScreen(path) {
+    const hash = path ? "#" + path : "";
+    if (window.location.hash === hash) renderRoute();
+    else window.location.hash = hash;
+  }
+  function chapterCard(group) {
+    const button = element("button", "chapter-card");
+    button.type = "button";
+    button.dataset.group = group.id;
+    const { cleared, total, text } = groupSummary(group);
+    const kind = group.id === "test" ? "Test" : group.id === "archive" ? "Archive" : null;
+    const number = element("span", "chapter-number", kind ?? group.id.slice(8));
+    number.setAttribute("aria-hidden", "true");
+    const copy = element("div", "chapter-copy");
+    copy.append(element("strong", null, group.title), element("span", "chapter-description", group.note ?? (group.start === group.end ? "Level " + group.start : "Levels " + group.start + "\u2013" + group.end)));
+    const meter = element("span", "chapter-meter");
+    meter.setAttribute("aria-hidden", "true");
+    const fill = element("span");
+    fill.style.width = (total ? cleared / total * 100 : 0) + "%";
+    meter.append(fill);
+    copy.append(meter, element("span", "chapter-progress", text));
+    const chevron = element("span", "chapter-chevron", "\u203A");
+    chevron.setAttribute("aria-hidden", "true");
+    button.append(number, copy, chevron);
+    button.addEventListener("click", () => openScreen(group.id));
+    return button;
+  }
+  function renderCatalog(group) {
+    const root = $("catalog-content");
+    if (!group) {
+      const heading = element("h2", "catalog-heading", "Chapters");
+      heading.tabIndex = -1;
+      const groups = catalogGroups();
+      const grid2 = element("div", "chapter-grid");
+      grid2.append(...groups.filter((g) => g.start !== void 0).map(chapterCard));
+      const labHeading = element("h2", "catalog-lab-heading", "Extra puzzles");
+      const extras = element("div", "chapter-grid extra-chapters");
+      extras.append(...groups.filter((g) => g.start === void 0).map(chapterCard));
+      root.replaceChildren(heading, grid2, labHeading, extras);
+      return heading;
+    }
+    const back = element("button", "catalog-back", "\u2190 Chapters");
+    back.type = "button";
+    back.addEventListener("click", () => openScreen(""));
+    const title = element("h2", "catalog-heading", group.title);
+    title.tabIndex = -1;
+    const summary = element("p", "catalog-summary", groupSummary(group).text);
+    const intro = element("div", "catalog-group-intro");
+    intro.append(title, summary);
     const grid = element("div", "catalog-grid");
     for (const config of group.levels) {
       const card = element("button", "level-card");
       card.type = "button";
+      card.dataset.level = selectionKey(config);
       const best = progress.best(config), medal = medalFor(config, best);
       card.dataset.medal = medal ?? "none";
-      card.setAttribute("aria-current", String(config === level));
+      if (config === level) card.setAttribute("aria-current", "true");
+      if (group.id === "test") card.append(element("span", "card-origin", "Alternative for level " + config.proposedFor));
       card.append(
         element("strong", null, capitalize(config.title)),
         element("span", "card-tags", mechanicTags(config).join(" \xB7 ")),
         element("span", "card-best", bestLabel(config))
       );
-      card.addEventListener("click", () => {
-        $("level-catalog").close();
-        if (config !== level) selectLevel(selectionKey(config));
-        $("levels-open").focus({ preventScroll: true });
-      });
+      card.addEventListener("click", () => openScreen("level=" + encodeURIComponent(selectionKey(config))));
       grid.append(card);
     }
-    $("catalog-content").replaceChildren(heading, summary, grid);
+    const contents = [back, intro];
+    if (group.note) contents.push(element("p", "catalog-note", group.note));
+    if (group.levels.length) contents.push(grid);
+    else contents.push(element("p", "catalog-note", "No puzzles here yet."));
+    root.replaceChildren(...contents);
+    return title;
   }
-  function openCatalog() {
-    renderCatalog();
-    $("level-catalog").showModal();
-    $("levels-close").focus();
+  function renderRoute(initial = false) {
+    const route = catalogRoute(location.hash);
+    if (route.level) {
+      $("level-catalog").hidden = true;
+      $("game-screen").hidden = false;
+      if (route.level !== level) selectLevel(selectionKey(route.level));
+      if (!initial) $("level-title").focus({ preventScroll: true });
+      document.title = "Cascade \u2014 " + level.title;
+    } else {
+      if (level && busy) reset();
+      $("game-screen").hidden = true;
+      $("level-catalog").hidden = false;
+      const heading = renderCatalog(route.group);
+      if (!initial) heading.focus({ preventScroll: true });
+      document.title = route.group ? "Cascade \u2014 " + route.group.title : "Cascade \u2014 Chapters";
+    }
+    window.scrollTo(0, 0);
   }
   function renderMedals() {
     const best = progress.best(level);
@@ -2167,7 +2487,7 @@
     document.querySelector("main").dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
-    level = ALL_LEVELS.find((config) => selectionKey(config) === id) ?? LEVELS[0];
+    level = ALL_LEVELS.find((config) => selectionKey(config) === id);
     game = createGame(level);
     targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     protectedSet = new Set(level.protectedCells ?? []);
@@ -2175,6 +2495,8 @@
     const track = level.track ?? [];
     trackDest = new Map(track.map((from, i) => [from, track[(i + 1) % track.length]]));
     $("level-title").textContent = level.title;
+    const group = catalogGroups().find((group2) => group2.levels.includes(level));
+    $("level-group").textContent = level.proposedFor ? "Test \xB7 Alternative for level " + level.proposedFor : group.title;
     document.title = "Cascade \u2014 " + level.title;
     const instructions = [];
     const layers = level.targets.some((t) => t.mode !== "nearby");
@@ -2193,7 +2515,7 @@
     }
     $("instructions").textContent = instructions.join(" ");
     renderSpecialRules(level);
-    renderPicker();
+    renderBest();
     renderMedals();
     makeBoard();
     makeCollectionGoals();
@@ -2254,7 +2576,7 @@
     renderReplayControls();
     if (solved(state)) {
       const personalBest = progress.record(level, state.moves);
-      renderPicker();
+      renderBest();
       renderMedals();
       say(capitalize(medalFor(level, state.moves)) + "! Solved in " + moveLabel(state.moves) + "." + (personalBest ? " New personal best." : ""));
     } else if (failed(state)) {
@@ -2323,8 +2645,7 @@
       playSolution();
     }
   }
-  $("levels-open").addEventListener("click", openCatalog);
-  $("levels-close").addEventListener("click", () => $("level-catalog").close());
+  $("levels-open").addEventListener("click", () => openScreen(catalogGroups().find((g) => g.levels.includes(level)).id));
   $("play-solution").addEventListener("click", requestSolution);
   $("solution-cancel").addEventListener("click", () => {
     if ($("solution-confirm").open) $("solution-confirm").close();
@@ -2349,9 +2670,9 @@
     const cell = event.target.closest("[data-cell]");
     if (cell) choose(Number(cell.dataset.cell));
   });
-  $("level-select").addEventListener("change", (event) => selectLevel(event.target.value));
   $("reset").addEventListener("click", reset);
-  selectLevel(LEVELS[0].id);
+  window.addEventListener("hashchange", () => renderRoute());
+  renderRoute(true);
 })();
 </script>
 </body>

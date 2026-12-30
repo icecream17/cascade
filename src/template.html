@@ -8,10 +8,10 @@
 <style>/* CASCADE_CSS */</style>
 </head>
 <body>
-<main>
+<main id="game-screen" hidden>
   <header>
-    <div class="level-picker"><button type="button" id="levels-open" aria-haspopup="dialog">Levels</button><label for="level-select" class="visually-hidden">Quick level selection</label><select id="level-select"></select></div>
-    <h1 id="level-title">Cascade</h1>
+    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span></div>
+    <h1 id="level-title" tabindex="-1">Cascade</h1>
     <p id="instructions"></p>
     <aside id="special-rules" aria-label="Special rules" hidden></aside>
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
@@ -39,14 +39,13 @@
   <div id="best" role="status"></div>
   </div>
 </main>
-<dialog id="level-catalog" aria-labelledby="catalog-title">
+<section id="level-catalog" aria-label="Level selection">
   <div class="catalog-header">
-    <div><h2 id="catalog-title">Choose a level</h2><p class="sub">All levels are unlocked.</p></div>
-    <button type="button" id="levels-close">Close</button>
+    <div class="catalog-brand"><span class="catalog-logo" aria-hidden="true"><span class="shape" data-kind="circle"></span><span class="shape" data-kind="square"></span><span class="shape" data-kind="triangle"></span><span class="shape" data-kind="star"></span></span><h1>Cascade</h1></div>
+    <span class="catalog-unlocked">All levels unlocked</span>
   </div>
-  <div id="catalog-chapters" role="group" aria-label="Chapter"></div>
   <div id="catalog-content"></div>
-</dialog>
+</section>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
   <p id="solution-confirm-text">This starts over and plays the moves that solve the puzzle. It won’t earn a medal.</p>

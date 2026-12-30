@@ -5,7 +5,7 @@ Read this before implementing another mechanic or reordering the catalog. The pr
 ## Source map
 
 - `src/levels.js`: versioned level data. A changed puzzle requires a revision bump. IDs are stable; display numbers are not identities.
-- `src/catalog.js` + `src/retired-levels.json`: chapter grouping, tags, archive and selection keys; preserve ID/revision identities independent of ordering.
+- `src/catalog.js` + `src/retired-levels.json` + `src/experiments.js`: chapter grouping, tags, archive, test chapter and version-aware selection routes; preserve ID/revision identities independent of ordering.
 - `src/engine.js`: validation, fixed seed generation, matching, legality, event order, clear effects, identity, and win/loss. A step never mutates its input state.
 - `src/geometry.js`: board geometry and a **pure settling plan**. It produces one source/destination trajectory for every destination, including virtual outside-board rows for new refills. Both the engine and renderer use this plan, as does the one-wave authoring heuristic. Do not reimplement gravity separately.
 - `src/replay-motion.js`: visual overlays and WAAPI motion only; it does not change engine state. `src/app.js` renders recorded snapshots and handles input, replay cancellation, and presentation. `src/progress.js` owns the revision-aware medal store.

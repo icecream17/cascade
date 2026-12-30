@@ -133,7 +133,7 @@
   @media(prefers-reduced-motion:reduce){.shape{transition:none}}
   header{margin-bottom:12px}
   .level-picker{display:flex;align-items:center;gap:8px;font-size:14px}
-  #level-select{width:100%;min-width:0;padding:6px;border:1px solid var(--edge);border-radius:5px;background:var(--surface);color:var(--ink)}
+  .level-kicker{font-size:13px;line-height:1.3;opacity:.85}
   .medals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:10px 0}
   .medal{background:var(--surface);border:1px solid var(--edge);text-align:center;padding:5px 2px;border-radius:5px;font-size:13px}
   .medal b{display:block;font-size:14px}
@@ -189,27 +189,52 @@
 .warm-badge{position:absolute;right:2px;top:2px;display:grid;place-items:center;width:19px;height:19px;line-height:1;border-radius:50%;font-size:16px;font-weight:850;background:var(--warm);color:var(--surface);z-index:2;pointer-events:none}
 .rule-row[data-rule="warm"] .rule-icon{background:var(--warm-tile);color:var(--warm);border:1px solid var(--warm);border-radius:50%;font-size:18px}
 .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-#levels-open,#levels-close,.catalog-tab{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:7px 10px;cursor:pointer;font-weight:650;white-space:nowrap}
-#level-catalog{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:16px;width:min(640px,calc(100% - 24px));max-height:calc(100% - 24px);box-shadow:0 8px 30px #0004;overflow:auto}
-#level-catalog::backdrop{background:#0008}
-.catalog-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.catalog-header h2{font-size:22px;margin:0}
-.catalog-header p{margin:2px 0 8px}
-#catalog-chapters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 14px}
-.catalog-tab[aria-pressed=true]{background:var(--selection);color:var(--surface);border-color:var(--selection)}
-#catalog-content h3{margin:0;font-size:17px}
-#catalog-content>p{margin:3px 0 9px}
+/* A full entry screen, with real navigation rather than a long select. */
+#game-screen[hidden],#level-catalog[hidden]{display:none!important}
+#level-catalog{max-width:760px;margin:0 auto;padding:clamp(6px,2vw,18px) 0 20px}
+.catalog-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--edge)}
+.catalog-brand{display:flex;align-items:center;gap:9px}
+.catalog-brand h1{font-size:clamp(25px,5vw,34px);letter-spacing:-.035em;margin:0}
+.catalog-logo{display:grid;grid-template-columns:repeat(2,13px);gap:3px;transform:rotate(-8deg)}
+.catalog-logo .shape{width:13px;height:13px}
+.catalog-unlocked{font-size:12px;font-weight:600;color:var(--success);white-space:nowrap}
+.catalog-heading{font-size:22px;margin:6px 0 10px;letter-spacing:-.02em}
+.catalog-lab-heading{font-size:17px;margin:24px 0 10px}
+.chapter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chapter-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:15px;background:var(--surface);color:var(--ink);text-align:left;border:1px solid var(--edge);border-radius:12px;cursor:pointer}
+.chapter-card:hover,.chapter-card:focus-visible{border-color:var(--selection)}
+.chapter-number{width:44px;height:44px;border-radius:9px;background:var(--tile);color:var(--selection);display:grid;place-items:center;border:1px solid var(--edge);font-weight:780;font-size:25px;letter-spacing:-.03em}
+.chapter-card:is([data-group=test],[data-group=archive]) .chapter-number{font-size:10px}
+.chapter-card[data-group=test] .chapter-number{background:var(--portal-in-tile);color:var(--portal-in);border-color:var(--portal-in)}
+.chapter-copy{display:grid;gap:4px;min-width:0}
+.chapter-copy strong{font-size:16px;line-height:1.15}
+.chapter-description{font-size:12px;line-height:1.3;opacity:.9}
+.chapter-meter{display:block;height:5px;background:var(--tile);border-radius:10px;overflow:hidden;margin-top:4px}
+.chapter-meter span{display:block;height:100%;background:var(--success)}
+.chapter-progress{font-size:12px;line-height:1.25;font-weight:650}
+.chapter-chevron{font-size:24px;color:var(--selection);opacity:.9}
+#levels-open,.catalog-back{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:8px 12px;cursor:pointer;font-weight:650;white-space:nowrap;min-height:40px}
+.catalog-back{margin-bottom:12px}
+.catalog-group-intro{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.catalog-group-intro .catalog-heading{margin:4px 0}
+.catalog-summary{font-size:13px;font-weight:650;margin:0 0 8px}
+.catalog-note{font-size:14px;margin:6px 0 12px;opacity:.9}
 .catalog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.level-card{display:flex;flex-direction:column;align-items:start;text-align:left;gap:5px;min-width:0;min-height:92px;padding:10px;border:1px solid var(--edge);border-radius:8px;color:var(--ink);background:var(--tile);cursor:pointer}
-.level-card strong{font-size:16px}
+.level-card{display:flex;flex-direction:column;align-items:start;text-align:left;gap:5px;min-width:0;min-height:100px;padding:12px;border:1px solid var(--edge);border-radius:10px;color:var(--ink);background:var(--surface);cursor:pointer}
+.level-card strong{font-size:16px;line-height:1.2;overflow-wrap:anywhere}
 .level-card .card-tags{font-size:12px;line-height:1.3;opacity:.9}
+.level-card .card-origin{font-size:11px;line-height:1.2;color:var(--portal-in);font-weight:700}
 .level-card .card-best{margin-top:auto;font-size:12px;font-weight:700}
 .level-card[data-medal=gold] .card-best{color:var(--mark)}
 .level-card[data-medal=silver] .card-best,.level-card[data-medal=bronze] .card-best{color:var(--success)}
 .level-card[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
 .level-card:hover{border-color:var(--selection)}
-@media(max-width:480px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#level-catalog{padding:12px}}
-
+@media(max-width:570px){
+  .chapter-grid{grid-template-columns:minmax(0,1fr)}
+  .chapter-card{padding:13px}
+  .catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .catalog-header{margin-bottom:16px}
+}
 /* A linked portal's role is distinguishable by text, shape and color. */
 :root{--portal-in:#6b359c;--portal-in-tile:#e8daf8;--portal-out:#126a6c;--portal-out-tile:#cfe9e9}
 @media(prefers-color-scheme:dark){:root{--portal-in:#d3abff;--portal-in-tile:#443158;--portal-out:#81e6df;--portal-out-tile:#263f48}}

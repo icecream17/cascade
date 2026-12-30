@@ -1,6 +1,5 @@
 import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise} from './engine.js';
-import {LEVELS} from './levels.js';
-import {ARCHIVE,ALL_LEVELS,selectionKey,chapterGroups,mechanicTags} from './catalog.js';
+import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
 import {createProgress} from './progress.js';
 import {playReplayBatch} from './replay-motion.js';
 import {hasWater,isUnderwater,refillSource,settlingTracks} from './geometry.js';
@@ -44,56 +43,96 @@ function bestLabel(config) {
   const best = progress.best(config);
   return best === null ? 'Not cleared' : capitalize(medalFor(config,best)) + ' · ' + moveLabel(best);
 }
-function renderPicker() {
-  const groups = [...chapterGroups(),{title:'Earlier versions',levels:ARCHIVE}];
-  $('level-select').replaceChildren(...groups.map(({title,levels})=>{
-    const group=element('optgroup');group.label=title;
-    for(const config of levels){
-      const option=element('option',null,config.title+' — '+bestLabel(config));
-      option.value=selectionKey(config);group.append(option);
-    }
-    return group;
-  }));
-  $('level-select').value = selectionKey(level);
+function renderBest() {
   $('best').textContent = 'Personal best: ' + bestLabel(level);
 }
-function renderCatalog(groupIndex) {
-  const groups=[...chapterGroups(),{title:'Earlier versions',levels:ARCHIVE}];
-  const current=groups.findIndex(group=>group.levels.includes(level));
-  const index=groupIndex??Math.max(0,current);
-  $('catalog-chapters').replaceChildren(...groups.map((group,i)=>{
-    const button=element('button','catalog-tab',group.title);
-    button.type='button';button.setAttribute('aria-pressed',String(i===index));
-    button.addEventListener('click',()=>{renderCatalog(i);$('catalog-chapters').children[i].focus();});
-    return button;
-  }));
-  const group=groups[index],archive=index===groups.length-1;
-  const heading=element('h3',null,group.title);
+function groupSummary(group) {
   const cleared=group.levels.filter(config=>progress.best(config)!==null).length;
   const gold=group.levels.filter(config=>medalFor(config,progress.best(config))==='gold').length;
-  const summary=element('p','sub',archive?'Retired designs; medals are kept separately.':
-    cleared+' / '+group.levels.length+' cleared · '+gold+' gold');
+  return {cleared,gold,total:group.levels.length,text:cleared+' / '+group.levels.length+' cleared · '+gold+' gold'};
+}
+function openScreen(path) {
+  const hash=path ? '#'+path : '';
+  if(window.location.hash===hash) renderRoute();
+  else window.location.hash=hash;
+}
+function chapterCard(group) {
+  const button=element('button','chapter-card');
+  button.type='button';
+  button.dataset.group=group.id;
+  const {cleared,total,text}=groupSummary(group);
+  const kind=group.id==='test'?'Test':group.id==='archive'?'Archive':null;
+  const number=element('span','chapter-number',kind??group.id.slice(8));
+  number.setAttribute('aria-hidden','true');
+  const copy=element('div','chapter-copy');
+  copy.append(element('strong',null,group.title),element('span','chapter-description',group.note??(group.start===group.end?'Level '+group.start:'Levels '+group.start+'–'+group.end)));
+  const meter=element('span','chapter-meter');
+  meter.setAttribute('aria-hidden','true');
+  const fill=element('span');fill.style.width=(total?cleared/total*100:0)+'%';meter.append(fill);
+  copy.append(meter,element('span','chapter-progress',text));
+  const chevron=element('span','chapter-chevron','›');chevron.setAttribute('aria-hidden','true');
+  button.append(number,copy,chevron);
+  button.addEventListener('click',()=>openScreen(group.id));
+  return button;
+}
+function renderCatalog(group) {
+  const root=$('catalog-content');
+  if(!group){
+    const heading=element('h2','catalog-heading','Chapters');
+    heading.tabIndex=-1;
+    const groups=catalogGroups();
+    const grid=element('div','chapter-grid');
+    grid.append(...groups.filter(g=>g.start!==undefined).map(chapterCard));
+    const labHeading=element('h2','catalog-lab-heading','Extra puzzles');
+    const extras=element('div','chapter-grid extra-chapters');
+    extras.append(...groups.filter(g=>g.start===undefined).map(chapterCard));
+    root.replaceChildren(heading,grid,labHeading,extras);
+    return heading;
+  }
+  const back=element('button','catalog-back','← Chapters');
+  back.type='button';back.addEventListener('click',()=>openScreen(''));
+  const title=element('h2','catalog-heading',group.title);title.tabIndex=-1;
+  const summary=element('p','catalog-summary',groupSummary(group).text);
+  const intro=element('div','catalog-group-intro');intro.append(title,summary);
   const grid=element('div','catalog-grid');
   for(const config of group.levels){
     const card=element('button','level-card');card.type='button';
+    card.dataset.level=selectionKey(config);
     const best=progress.best(config),medal=medalFor(config,best);
     card.dataset.medal=medal??'none';
-    card.setAttribute('aria-current',String(config===level));
+    if(config===level)card.setAttribute('aria-current','true');
+    if(group.id==='test')card.append(element('span','card-origin','Alternative for level '+config.proposedFor));
     card.append(element('strong',null,capitalize(config.title)),element('span','card-tags',mechanicTags(config).join(' · ')),
       element('span','card-best',bestLabel(config)));
-    card.addEventListener('click',()=>{
-      $('level-catalog').close();
-      if(config!==level)selectLevel(selectionKey(config));
-      $('levels-open').focus({preventScroll:true});
-    });
+    card.addEventListener('click',()=>openScreen('level='+encodeURIComponent(selectionKey(config))));
     grid.append(card);
   }
-  $('catalog-content').replaceChildren(heading,summary,grid);
+  const contents=[back,intro];
+  if(group.note)contents.push(element('p','catalog-note',group.note));
+  if(group.levels.length)contents.push(grid);
+  else contents.push(element('p','catalog-note','No puzzles here yet.'));
+  root.replaceChildren(...contents);
+  return title;
 }
-function openCatalog(){
-  renderCatalog();
-  $('level-catalog').showModal();
-  $('levels-close').focus();
+function renderRoute(initial=false) {
+  const route=catalogRoute(location.hash);
+  if(route.level){
+    $('level-catalog').hidden=true;
+    $('game-screen').hidden=false;
+    if(route.level!==level)selectLevel(selectionKey(route.level));
+    if(!initial)$('level-title').focus({preventScroll:true});
+    document.title='Cascade — '+level.title;
+  } else {
+    // Leaving a live animation/replay cancels it. A completed ordinary
+    // board stays intact if the player opens its card again in this visit.
+    if(level&&busy)reset();
+    $('game-screen').hidden=true;
+    $('level-catalog').hidden=false;
+    const heading=renderCatalog(route.group);
+    if(!initial)heading.focus({preventScroll:true});
+    document.title=route.group?'Cascade — '+route.group.title:'Cascade — Chapters';
+  }
+  window.scrollTo(0,0);
 }
 function renderMedals() {
   const best = progress.best(level);
@@ -559,7 +598,7 @@ function renderSpecialRules(config) {
 }
 
 function selectLevel(id) {
-  level = ALL_LEVELS.find(config => selectionKey(config) === id) ?? LEVELS[0];
+  level = ALL_LEVELS.find(config => selectionKey(config) === id);
   game = createGame(level);
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   protectedSet = new Set(level.protectedCells ?? []);
@@ -567,6 +606,8 @@ function selectLevel(id) {
   const track=level.track ?? [];
   trackDest=new Map(track.map((from,i)=>[from,track[(i+1)%track.length]]));
   $('level-title').textContent = level.title;
+  const group=catalogGroups().find(group=>group.levels.includes(level));
+  $('level-group').textContent=level.proposedFor ? 'Test · Alternative for level '+level.proposedFor : group.title;
   document.title = 'Cascade — ' + level.title;
   const instructions = [];
   const layers = level.targets.some(t=>t.mode !== 'nearby');
@@ -592,7 +633,7 @@ function selectLevel(id) {
   $('instructions').textContent = instructions.join(' ');
   renderSpecialRules(level);
 
-  renderPicker();
+  renderBest();
   renderMedals();
   makeBoard();
   makeCollectionGoals();
@@ -652,7 +693,7 @@ async function choose(i) {
   renderReplayControls();
   if (solved(state)) {
     const personalBest = progress.record(level,state.moves);
-    renderPicker();
+    renderBest();
     renderMedals();
     say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : ''));
   } else if (failed(state)) {
@@ -726,8 +767,7 @@ function requestSolution() {
     playSolution();
   }
 }
-$('levels-open').addEventListener('click',openCatalog);
-$('levels-close').addEventListener('click',()=>$('level-catalog').close());
+$('levels-open').addEventListener('click',()=>openScreen(catalogGroups().find(g=>g.levels.includes(level)).id));
 $('play-solution').addEventListener('click',requestSolution);
 $('solution-cancel').addEventListener('click',()=> {
   if ($('solution-confirm').open) $('solution-confirm').close();
@@ -752,6 +792,6 @@ $('board').addEventListener('click',event => {
   const cell = event.target.closest('[data-cell]');
   if (cell) choose(Number(cell.dataset.cell));
 });
-$('level-select').addEventListener('change',event => selectLevel(event.target.value));
 $('reset').addEventListener('click',reset);
-selectLevel(LEVELS[0].id);
+window.addEventListener('hashchange',()=>renderRoute());
+renderRoute(true);
