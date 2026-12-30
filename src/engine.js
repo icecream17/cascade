@@ -186,7 +186,7 @@ function markSettledFailure(level,state){
 }
 // Exact goals keep decrementing below zero; this is irrecoverable.
 // At-least goals always stop at zero, so old puzzle behavior is unchanged.
-export const failed = state => state.collectionRemaining.some(count => count < 0) || !!state.impossibleCollections?.length || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null || state.delivery?.pastGoal === true;
+export const failed = state => !!state.unresolvedCascade || state.collectionRemaining.some(count => count < 0) || !!state.impossibleCollections?.length || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null || state.delivery?.pastGoal === true;
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -208,6 +208,8 @@ function snapshot({board,used,remaining,collectionRemaining,moves,breachedCells,
 // Seed algorithm v1: preserve test level 1's original board and initial 200
 // refills per column exactly. Extend each column independently if ever needed;
 // never silently reroll, and never consume randomness merely by previewing it.
+export const CASCADE_LIMIT = 1000;
+export const UNRESOLVED_PREVIEW = 12;
 export function createGame(level, options) {
   validateLevel(level, options);
   const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal} = level;
@@ -301,7 +303,7 @@ export function createGame(level, options) {
     const swapState = recordWaves && !hits.size
       ? capture()
       : undefined;
-    let waveCount = 0;
+    let waveCount = 0, previewState, previewLength;
     // Each match wave can have one simultaneous impact sub-wave. Resolve
     // those impacts before detecting new matches. Impact settling itself
     // never re-triggers weight, and freshly arriving pieces don't hit yet.
@@ -352,9 +354,15 @@ export function createGame(level, options) {
         wellWave = true;
         hits = new Set([wishwell.cell]);
       }
-      // A safety error is preferable to silently changing a published seed.
+      // Stop safely instead of silently changing a published seed. The
+      // board after the preview is explicitly terminal, not a settled result.
       if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
-      if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
+      if (waveCount === CASCADE_LIMIT) {
+        return {state:{...previewState,unresolvedCascade:CASCADE_LIMIT},
+          waves:recordWaves ? waves.slice(0,previewLength) : [],waveCount,
+          unresolved:true,...(swapState ? {swapState} : {})};
+      }
+      waveCount++;
       const before = recordWaves ? capture() : null;
       const targetHits = recordWaves ? new Set() : null;
       let offered;
@@ -413,6 +421,10 @@ export function createGame(level, options) {
       frost = nextFrost;
       if (recordWaves) waves.push({before,hits,targetHits,after:capture(),
         ...(impactWave ? {kind:'impact',impactSources} : wellWave ? {kind:'well',offered} : {})});
+      if (waveCount === UNRESOLVED_PREVIEW) {
+        previewState = capture();
+        previewLength = waves.length;
+      }
       wellWave = false;
       if (fallingHeavy?.size) {
         impactSources = fallingHeavy;

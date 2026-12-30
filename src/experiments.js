@@ -203,4 +203,17 @@ export const EXPERIMENTS = [
     medals: {"gold":4,"silver":6,"bronze":10},
     solution: [[12,13],[18,24],[19,20],[20,21]],
   },
+  {
+    id: "experiment-runaway-cascade",
+    revision: 1,
+    title: "Runaway cascade",
+    diagnostic: "Diagnostic: swap row 3, column 2 with row 3, column 3 to see a cascade hit the safety limit. Other moves can solve normally.",
+    width: 8,
+    height: 8,
+    seed: 2,
+    shapes: ["circle","heart","trapezoid"],
+    targets: [{"cell":2,"hits":1}],
+    medals: {"gold":1,"silver":2,"bronze":3},
+    solution: [[1,2]],
+  },
 ];

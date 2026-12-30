@@ -520,7 +520,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     }
     return state2;
   }
-  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || !!state2.impossibleCollections?.length || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null || state2.delivery?.pastGoal === true;
+  var failed = (state2) => !!state2.unresolvedCascade || state2.collectionRemaining.some((count) => count < 0) || !!state2.impossibleCollections?.length || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null || state2.delivery?.pastGoal === true;
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
     for (const medal of ["gold", "silver", "bronze"]) {
@@ -542,6 +542,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       ...wellRemaining ? { wellRemaining: wellRemaining.slice() } : {}
     };
   }
+  var CASCADE_LIMIT = 1e3;
+  var UNRESOLVED_PREVIEW = 12;
   function createGame(level2, options) {
     validateLevel(level2, options);
     const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal } = level2;
@@ -639,7 +641,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         wellRemaining
       });
       const swapState = recordWaves && !hits.size ? capture() : void 0;
-      let waveCount = 0;
+      let waveCount = 0, previewState, previewLength;
       let impactSources;
       let impactWave = false;
       let advanceTrack = trackSteps.length > 0;
@@ -691,7 +693,16 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           hits = /* @__PURE__ */ new Set([wishwell.cell]);
         }
         if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
-        if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
+        if (waveCount === CASCADE_LIMIT) {
+          return {
+            state: { ...previewState, unresolvedCascade: CASCADE_LIMIT },
+            waves: recordWaves ? waves.slice(0, previewLength) : [],
+            waveCount,
+            unresolved: true,
+            ...swapState ? { swapState } : {}
+          };
+        }
+        waveCount++;
         const before = recordWaves ? capture() : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
         let offered;
@@ -744,6 +755,10 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           after: capture(),
           ...impactWave ? { kind: "impact", impactSources } : wellWave ? { kind: "well", offered } : {}
         });
+        if (waveCount === UNRESOLVED_PREVIEW) {
+          previewState = capture();
+          previewLength = waves.length;
+        }
         wellWave = false;
         if (fallingHeavy?.size) {
           impactSources = fallingHeavy;
@@ -1799,6 +1814,19 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       targets: [{ "cell": 28, "hits": 1 }, { "cell": 0, "hits": 1 }, { "cell": 23, "hits": 1 }],
       medals: { "gold": 4, "silver": 6, "bronze": 10 },
       solution: [[12, 13], [18, 24], [19, 20], [20, 21]]
+    },
+    {
+      id: "experiment-runaway-cascade",
+      revision: 1,
+      title: "Runaway cascade",
+      diagnostic: "Diagnostic: swap row 3, column 2 with row 3, column 3 to see a cascade hit the safety limit. Other moves can solve normally.",
+      width: 8,
+      height: 8,
+      seed: 2,
+      shapes: ["circle", "heart", "trapezoid"],
+      targets: [{ "cell": 2, "hits": 1 }],
+      medals: { "gold": 1, "silver": 2, "bronze": 3 },
+      solution: [[1, 2]]
     }
   ];
 
@@ -2521,7 +2549,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       const best = progress.best(config), medal = medalFor(config, best);
       card.dataset.medal = medal ?? "none";
       if (config === level) card.setAttribute("aria-current", "true");
-      if (group.id === "test") card.append(element("span", "card-origin", "Alternative for level " + config.proposedFor));
+      if (group.id === "test") card.append(element("span", "card-origin", config.diagnostic ? "Diagnostic test" : "Alternative for level " + config.proposedFor));
       card.append(
         element("strong", null, capitalize(config.title)),
         element("span", "card-tags", mechanicTags(config).join(" \xB7 ")),
@@ -2817,6 +2845,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     $2("status").textContent = text;
   };
   function failureMessage() {
+    if (state.unresolvedCascade) return "Cascade " + UNRESOLVED_PREVIEW + " / ? \xB7 Did not settle within " + state.unresolvedCascade + " waves. Reset to try again.";
     const goals = level.collections ?? [];
     const over = goals.filter((_, i) => state.collectionRemaining[i] < 0).map((goal) => goal.shape + "s");
     const reasons = [];
@@ -2969,7 +2998,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         continue;
       }
       cascade++;
-      say(wave.kind === "well" ? prefix + "Wishwell receives " + wave.offered + "." : prefix + "Cascade " + cascade + " of " + result.waveCount + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
+      say(wave.kind === "well" ? prefix + "Wishwell receives " + wave.offered + "." : prefix + "Cascade " + cascade + (result.unresolved ? " / ?" : " of " + result.waveCount) + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
       if (replayMode || (wave.kind === "well" || hasWater(level)) && replayUsesMotion()) {
         if (!await animateReplayWave(wave, token, replayMode)) return false;
@@ -3090,6 +3119,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       const amounts = goals.map(({ shape, count, mode }) => (someExact && !allExact ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
       instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by clearing them anywhere on the board.");
     }
+    if (level.diagnostic) instructions.push(level.diagnostic);
     $2("instructions").textContent = instructions.join(" ");
     renderSpecialRules(level);
     renderBest();
@@ -3191,6 +3221,14 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
         replay.pair = null;
         if (!await animateWaves(result, token, true)) return;
         state = result.state;
+        if (result.unresolved) {
+          replay = null;
+          busy = false;
+          renderReplayControls();
+          draw();
+          say(failureMessage());
+          return;
+        }
       }
       if (!solved(state)) throw new Error("Saved solution did not clear");
       const moves = state.moves;

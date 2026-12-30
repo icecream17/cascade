@@ -37,7 +37,7 @@ test('earlier versions retain separate saved medals',()=>{
 
 
 test('promotions preserve experiment progress, archive both original revisions and legacy URLs',()=>{
-  assert.equal(EXPERIMENTS.length,14);
+  assert.equal(EXPERIMENTS.filter(l=>!l.diagnostic).length,14);
   for(const [n,id] of [[5,'experiment-05-five'],[25,'experiment-25-water-warmth']]){
     const current=LEVELS[n-1],old1=ARCHIVE.find(l=>l.id==='test-'+n&&l.revision===1),old2=ARCHIVE.find(l=>l.id==='test-'+n&&l.revision===2);
     assert.equal(current.id,id);assert.equal(current.revision,1);assert.equal(current.title,'level '+n);
@@ -75,7 +75,7 @@ test('test chapter is independent from main and archive medals and routes',()=>{
 });
 
 for(const level of EXPERIMENTS) test('test chapter gold replay: '+level.id,()=>{
-  assert(Number.isInteger(level.proposedFor)&&level.proposedFor>=1&&level.proposedFor<=LEVELS.length);
+  assert(level.diagnostic||(Number.isInteger(level.proposedFor)&&level.proposedFor>=1&&level.proposedFor<=LEVELS.length));
   assert(!LEVELS.some(x=>x.id===level.id));
   const game=createGame(level);let s=game.start();
   assert.equal(level.solution.length,level.medals.gold);

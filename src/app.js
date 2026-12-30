@@ -1,4 +1,4 @@
-import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree} from './engine.js';
+import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
 import {createEditor} from './creator.js';
 import {createProgress} from './progress.js';
@@ -104,7 +104,7 @@ function renderCatalog(group) {
     const best=progress.best(config),medal=medalFor(config,best);
     card.dataset.medal=medal??'none';
     if(config===level)card.setAttribute('aria-current','true');
-    if(group.id==='test')card.append(element('span','card-origin','Alternative for level '+config.proposedFor));
+    if(group.id==='test')card.append(element('span','card-origin',config.diagnostic?'Diagnostic test':'Alternative for level '+config.proposedFor));
     card.append(element('strong',null,capitalize(config.title)),element('span','card-tags',mechanicTags(config).join(' · ')),
       element('span','card-best',bestLabel(config)));
     card.addEventListener('click',()=>openScreen('level='+encodeURIComponent(selectionKey(config))));
@@ -397,6 +397,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
 }
 const say = text => { $('status').textContent = text; };
 function failureMessage() {
+  if (state.unresolvedCascade) return 'Cascade '+UNRESOLVED_PREVIEW+' / ? · Did not settle within '+state.unresolvedCascade+' waves. Reset to try again.';
   const goals = level.collections ?? [];
   const over = goals.filter((_,i) => state.collectionRemaining[i] < 0).map(goal => goal.shape + 's');
   const reasons = [];
@@ -540,7 +541,7 @@ async function animateWaves(result,token,replayMode = false) {
     }
     cascade++;
     say(wave.kind === 'well' ? prefix+'Wishwell receives '+wave.offered+'.' :
-      prefix+'Cascade '+cascade+' of '+result.waveCount+(wave.kind === 'impact' ? ' · heavy impact' : ''));
+      prefix+'Cascade '+cascade+(result.unresolved?' / ?':' of '+result.waveCount)+(wave.kind === 'impact' ? ' · heavy impact' : ''));
     draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
     if (replayMode || ((wave.kind === 'well' || hasWater(level)) && replayUsesMotion())) {
       if (!await animateReplayWave(wave,token,replayMode)) return false;
@@ -671,6 +672,7 @@ function selectLevel(id) {
     instructions.push('Collect ' + (allExact ? 'exactly ' : '') + amounts.join(' and ') +
       ' by clearing them anywhere on the board.');
   }
+  if(level.diagnostic) instructions.push(level.diagnostic);
   $('instructions').textContent = instructions.join(' ');
   renderSpecialRules(level);
 
@@ -775,6 +777,14 @@ async function playSolution() {
       replay.pair = null;
       if (!await animateWaves(result,token,true)) return;
       state = result.state;
+      if (result.unresolved) {
+        replay = null;
+        busy = false;
+        renderReplayControls();
+        draw();
+        say(failureMessage());
+        return;
+      }
     }
     if (!solved(state)) throw new Error('Saved solution did not clear');
     const moves = state.moves;

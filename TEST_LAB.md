@@ -198,3 +198,13 @@ For larger levels (~20+ moves), try 8×8 or 10×8 boards with strategic stages
 and local tactical decisions rather than one twenty-move mental calculation.
 Gold remains best known; generous recovery, undo and replay speed become
 especially valuable, while short gems remain a useful contrast.
+
+### Runaway cascade diagnostic
+
+The 8×8 Runaway cascade test uses the normal seed 2, circle/heart/trapezoid,
+and a single layer. Swap R3C2 ↔ R3C3 to exceed the same 1000-wave production
+limit used everywhere. The UI plays only the first 12 waves with an unknown
+total, then locks on the preview state with a reset instruction: passing a
+finite guard does not prove an infinite cascade. No transient win counts.
+Normal gold, silver and bronze routes exist on this exact same board. The
+portal rule remains once per pair per move, not the source of this runaway.
