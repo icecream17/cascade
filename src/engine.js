@@ -17,7 +17,7 @@ function rng(seed) {
   };
 }
 
-export function validateLevel(level) {
+export function validateLevel(level, {allowDraft = false} = {}) {
   const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
@@ -100,10 +100,12 @@ export function validateLevel(level) {
   }
   if (!medals || !['gold','silver','bronze'].every(medal => integer(medals[medal])) ||
       !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) ||
-      !Array.isArray(solution) || solution.length !== medals.gold ||
-      solution.some(pair => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level, ...pair))) {
+      (!(allowDraft && solution === undefined) && (!Array.isArray(solution) || solution.length !== medals.gold ||
+      solution.some(pair => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level, ...pair))))) {
     throw new Error('Invalid level medal thresholds or solution: ' + id);
   }
+  if (level.initialBoard !== undefined && (!Array.isArray(level.initialBoard) || level.initialBoard.length !== width*height || level.initialBoard.some(shape=>!shapes.includes(shape)) || matched(level,level.initialBoard).size)) throw new Error('Initial board must contain exactly one allowed shape per cell, with no existing matches.');
+  if (level.refillPrefixes !== undefined && (!Array.isArray(level.refillPrefixes) || level.refillPrefixes.length !== sourceCount(level) || level.refillPrefixes.some(prefix=>!Array.isArray(prefix) || prefix.length>200 || prefix.some(shape=>!shapes.includes(shape))))) throw new Error('Refill prefixes must have one array per source, with at most 200 allowed shapes each.');
 }
 
 export function adjacent({width,height}, i, j) {
@@ -206,8 +208,8 @@ function snapshot({board,used,remaining,collectionRemaining,moves,breachedCells,
 // Seed algorithm v1: preserve test level 1's original board and initial 200
 // refills per column exactly. Extend each column independently if ever needed;
 // never silently reroll, and never consume randomness merely by previewing it.
-export function createGame(level) {
-  validateLevel(level);
+export function createGame(level, options) {
+  validateLevel(level, options);
   const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal} = level;
   const pads = new Set(freeSwapCells);
   const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
@@ -236,6 +238,9 @@ export function createGame(level) {
     // A separate continuation, rather than reading another column's prefix.
     next: rng((seed ^ Math.imul(source + 1, 0x9e3779b9) ^ 0x85ebca6b) >>> 0),
   }));
+  // Always advance the original seeded stream identically, even when the author overrides the opening.
+  if (level.initialBoard) board.splice(0,board.length,...level.initialBoard);
+  for (const [source,prefix] of (level.refillPrefixes ?? []).entries()) streams[source].items.splice(0,prefix.length,...prefix);
   function refillAt(source, index) {
     const stream = streams[source];
     while (stream.items.length <= index) stream.items.push(shapes[stream.next() % shapes.length]);

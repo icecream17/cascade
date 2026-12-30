@@ -1,5 +1,6 @@
 import {createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
+import {createEditor} from './creator.js';
 import {createProgress} from './progress.js';
 import {playReplayBatch} from './replay-motion.js';
 import {hasWater,isUnderwater,refillSource,settlingTracks} from './geometry.js';
@@ -21,6 +22,7 @@ for (const config of ALL_LEVELS) {
 
 let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest, freeSwapSet, wellNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
+let customPlay=false, customConfig=null, playedPath=[];
 let replay = null, activeMotion = null;
 const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
 
@@ -44,7 +46,7 @@ function bestLabel(config) {
   return best === null ? 'Not cleared' : capitalize(medalFor(config,best)) + ' · ' + moveLabel(best);
 }
 function renderBest() {
-  $('best').textContent = 'Personal best: ' + bestLabel(level);
+  $('best').textContent = customPlay ? 'Playtest only · campaign medals unchanged' : 'Personal best: ' + bestLabel(level);
 }
 function groupSummary(group) {
   const cleared=group.levels.filter(config=>progress.best(config)!==null).length;
@@ -86,6 +88,7 @@ function renderCatalog(group) {
     const labHeading=element('h2','catalog-lab-heading','Extra puzzles');
     const extras=element('div','chapter-grid extra-chapters');
     extras.append(...groups.filter(g=>g.start===undefined).map(chapterCard));
+    const creatorCard=element('button','chapter-card creator-card');creatorCard.type='button';creatorCard.append(element('span','chapter-number','✎'),element('strong',null,'Level creator'),element('span','chapter-description','Design and play your own levels ›'));creatorCard.addEventListener('click',()=>openScreen('creator'));extras.append(creatorCard);
     root.replaceChildren(heading,grid,labHeading,extras);
     return heading;
   }
@@ -116,10 +119,23 @@ function renderCatalog(group) {
 }
 function renderRoute(initial=false) {
   const route=catalogRoute(location.hash);
+  const path=location.hash.slice(1);
+  $('creator-screen').hidden=true;
+  if(path==='creator'||path==='creator-play'){
+    if(level&&busy)reset();
+    $('level-catalog').hidden=true;
+    if(path==='creator-play'){
+      try{customConfig=customConfig??editor.getDraft();$('game-screen').hidden=false;selectLevel(customConfig);document.title='Cascade — Playtest';}
+      catch{openScreen('creator');return;}
+    }else{
+      customConfig=null; $('game-screen').hidden=true; $('creator-screen').hidden=false; editor.show();document.title='Cascade — Level creator';
+    }
+    window.scrollTo(0,0);return;
+  }
   if(route.level){
     $('level-catalog').hidden=true;
     $('game-screen').hidden=false;
-    if(route.level!==level)selectLevel(selectionKey(route.level));
+    if(route.level!==level||customPlay)selectLevel(selectionKey(route.level));
     if(!initial)$('level-title').focus({preventScroll:true});
     document.title='Cascade — '+level.title;
   } else {
@@ -400,7 +416,9 @@ function failureMessage() {
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
 const pause = () => delay(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
 function renderReplayControls() {
-  $('play-solution').hidden = Boolean(replay);
+  $('play-solution').hidden = Boolean(replay)||!level?.solution;
+  $('solution-note').hidden = !level?.solution;
+  $('creator-save-key').hidden = !(customPlay && !replay && state && solved(state) && playedPath.length===state.moves);
   $('play-solution').disabled = busy;
   $('replay-pause').hidden = !replay;
   $('replay-stop').hidden = !replay;
@@ -543,6 +561,7 @@ function reset() {
   activeMotion = null;
   replay = null;
   state = game.start();
+  playedPath=[];
   selected = -1;
   busy = false;
   dead = !failed(state) && game.legalSwaps(state).length === 0;
@@ -616,8 +635,12 @@ function renderSpecialRules(config) {
 }
 
 function selectLevel(id) {
-  level = ALL_LEVELS.find(config => selectionKey(config) === id);
-  game = createGame(level);
+  customPlay=typeof id==='object';
+  level = customPlay?id:ALL_LEVELS.find(config => selectionKey(config) === id);
+  game = createGame(level,{allowDraft:customPlay});
+  $('game-screen').dataset.custom=String(customPlay);
+  $('game-screen').dataset.large=String(level.width>7);
+  $('game-screen').style.setProperty('--board-min',level.width*35+'px');
   targetByCell = new Map(level.targets.map(target => [target.cell,target]));
   protectedSet = new Set(level.protectedCells ?? []);
   freeSwapSet = new Set(level.freeSwapCells ?? []);
@@ -625,7 +648,7 @@ function selectLevel(id) {
   trackDest=new Map(track.map((from,i)=>[from,track[(i+1)%track.length]]));
   $('level-title').textContent = level.title;
   const group=catalogGroups().find(group=>group.levels.includes(level));
-  $('level-group').textContent=level.proposedFor ? 'Test · Alternative for level '+level.proposedFor : group.title;
+  $('level-group').textContent=level.proposedFor ? 'Test · Alternative for level '+level.proposedFor : group?.title ?? 'Creator · Playtest';
   document.title = 'Cascade — ' + level.title;
   const instructions = [];
   const layers = level.targets.some(t=>t.mode !== 'nearby');
@@ -707,10 +730,11 @@ async function choose(i) {
   }
   if (!await animateWaves(result,token)) return;
   state = result.state;
+  if(customPlay)playedPath.push(pair);
   busy = false;
   renderReplayControls();
   if (solved(state)) {
-    const personalBest = progress.record(level,state.moves);
+    const personalBest = !customPlay && progress.record(level,state.moves);
     renderBest();
     renderMedals();
     say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : ''));
@@ -767,7 +791,7 @@ async function playSolution() {
   }
 }
 function requestSolution() {
-  if (busy || replay) return;
+  if (busy || replay || !level.solution) return;
   const prompt = $('solution-confirm');
   if (prompt.open) return;
   // Revealing a key is irreversible for the player. Keep the board and
@@ -779,7 +803,11 @@ function requestSolution() {
     playSolution();
   }
 }
-$('levels-open').addEventListener('click',()=>openScreen(catalogGroups().find(g=>g.levels.includes(level)).id));
+const editor=createEditor(storage,config=>{customConfig=config;openScreen('creator-play');},()=>{customConfig=null;openScreen('');});
+$('levels-open').addEventListener('click',()=>{if(customPlay){customConfig=null;openScreen('creator');}else openScreen(catalogGroups().find(g=>g.levels.includes(level)).id);});
+$('creator-save-key').addEventListener('click',()=>{
+  try{customConfig=editor.capture(level,playedPath);level=customConfig;game=createGame(level,{allowDraft:true});renderMedals();renderReplayControls();say('Winning key saved to your local draft. Return to creator to export JSON.');}catch(e){say(e.message);}
+});
 $('play-solution').addEventListener('click',requestSolution);
 $('solution-cancel').addEventListener('click',()=> {
   if ($('solution-confirm').open) $('solution-confirm').close();

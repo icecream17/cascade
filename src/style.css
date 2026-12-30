@@ -244,3 +244,34 @@
 .portal-entry .portal-badge{background:var(--portal-in)}
 .portal-exit .portal-badge{background:var(--portal-out)}
 .rule-row[data-rule="portal"] .rule-icon{border:2px solid var(--portal-in);border-radius:50%;color:var(--portal-in);background:var(--portal-in-tile);font-size:16px}
+
+/* Local level authoring; wide playtest boards scroll inside the play area. */
+#creator-screen{max-width:800px;margin:auto}
+#creator-screen h1{margin-top:14px}
+#creator-screen fieldset,.creator-panel{border:1px solid var(--edge);border-radius:9px;margin:12px 0;padding:12px;min-width:0}
+#creator-screen input:not([type=checkbox]),#creator-screen textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--edge);border-radius:5px;padding:8px}
+#creator-screen textarea{font:13px/1.5 ui-monospace,monospace;resize:vertical}
+#creator-screen label{display:flex;gap:6px;align-items:center}
+.creator-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.creator-fields label{display:grid!important}
+#creator-palette,.creator-tools,.creator-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#creator-palette label{font-size:14px}
+.creator-tools button{min-height:38px}
+.creator-tools button[aria-pressed=true]{outline:2px solid var(--selection);background:var(--tile)}
+.creator-tools input{max-width:60px}
+.creator-brush{display:inline-flex;gap:5px;align-items:center}
+.creator-brush .shape,.creator-refill .shape{width:18px;flex:0 0 18px}
+.creator-scroll{overflow:auto;max-width:100%;padding:3px}
+#creator-board{max-width:560px;margin:auto}
+.creator-mark{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:9px;font-weight:800;background:var(--surface);line-height:1.2;pointer-events:none}
+.creator-collection{display:flex;align-items:center;gap:12px;margin:4px 0}
+.creator-collection input[type=number]{max-width:75px}
+.creator-refill{display:flex;gap:5px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.creator-refill b{min-width:76px;font-size:13px}
+#creator-status{font-weight:650;color:var(--error)}
+#creator-status[data-ok=true]{color:var(--success)}
+.creator-card{align-items:center}
+main[data-large=true]{max-width:min(100%,800px);display:block!important}
+main[data-large=true] .play-area{overflow-x:auto;max-width:100%;min-width:0}
+main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
+@media(max-width:400px){#creator-screen fieldset,.creator-panel{padding:8px}.creator-tools button{font-size:13px}}

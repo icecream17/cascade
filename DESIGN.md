@@ -534,3 +534,18 @@ Keep the opening small and curious rather than asserting a villain, a world-savi
 The trail can excuse environments that change what shapes do: snowbanks expose an edge, resin patches trap pieces high on a wall, an inverted pool floats certain pieces, ruins have movable cargo and protected fragments, or a place where material changes phase. Story discovery might come from observing constraints (why are the bubbles protected? why is a cargo piece important?), not exposition. The collector might be helping, cataloguing, rearranging or accidentally dropping things rather than necessarily stealing; leave the question open. The RNG goddess could be hinted at through the reliable refills, not a system that changes the seed.
 
 Use occasional chapter interstitials, not one per level. If illustration and story return, give them visual consistency and make them skippable or revisitable. A future chapter picker can visually trace the path while freely opening any chapter; never lock access behind narrative. The proposed 10/15/20/25/30 organization naturally totals 100. The chapter browser is now implemented without story or art. Steven suggested warmth could support a story moment, but no eyes or dialogue are necessary yet. Story placement may later justify reordering levels.
+
+## Local creator
+
+The chapter overview links to a local level creator (3–12 rows and columns,
+up to 200 moves). Seeded openings and refill streams work as before; an
+optional painted opening must be match-free, and optional per-source refill
+prefixes overwrite the corresponding first seeded items without shifting the
+remainder. The creator uses the production engine for playtests and can save
+a real winning swap path as the gold key. It stores one editable draft on the
+device, separate from campaign medals; JSON import/export supports keeping
+multiple designs or sharing them. Do not treat an imported or exported draft
+as a published level without design review and a verified winning key. Common
+terrain is painted on the board, while advanced fields such as track,
+waterline, Wishwell and queue prefixes use JSON. This authoring option does
+not change existing seeded levels or introduce a new gameplay mechanic.

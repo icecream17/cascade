@@ -251,6 +251,37 @@
 .portal-entry .portal-badge{background:var(--portal-in)}
 .portal-exit .portal-badge{background:var(--portal-out)}
 .rule-row[data-rule="portal"] .rule-icon{border:2px solid var(--portal-in);border-radius:50%;color:var(--portal-in);background:var(--portal-in-tile);font-size:16px}
+
+/* Local level authoring; wide playtest boards scroll inside the play area. */
+#creator-screen{max-width:800px;margin:auto}
+#creator-screen h1{margin-top:14px}
+#creator-screen fieldset,.creator-panel{border:1px solid var(--edge);border-radius:9px;margin:12px 0;padding:12px;min-width:0}
+#creator-screen input:not([type=checkbox]),#creator-screen textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--edge);border-radius:5px;padding:8px}
+#creator-screen textarea{font:13px/1.5 ui-monospace,monospace;resize:vertical}
+#creator-screen label{display:flex;gap:6px;align-items:center}
+.creator-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.creator-fields label{display:grid!important}
+#creator-palette,.creator-tools,.creator-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#creator-palette label{font-size:14px}
+.creator-tools button{min-height:38px}
+.creator-tools button[aria-pressed=true]{outline:2px solid var(--selection);background:var(--tile)}
+.creator-tools input{max-width:60px}
+.creator-brush{display:inline-flex;gap:5px;align-items:center}
+.creator-brush .shape,.creator-refill .shape{width:18px;flex:0 0 18px}
+.creator-scroll{overflow:auto;max-width:100%;padding:3px}
+#creator-board{max-width:560px;margin:auto}
+.creator-mark{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:9px;font-weight:800;background:var(--surface);line-height:1.2;pointer-events:none}
+.creator-collection{display:flex;align-items:center;gap:12px;margin:4px 0}
+.creator-collection input[type=number]{max-width:75px}
+.creator-refill{display:flex;gap:5px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.creator-refill b{min-width:76px;font-size:13px}
+#creator-status{font-weight:650;color:var(--error)}
+#creator-status[data-ok=true]{color:var(--success)}
+.creator-card{align-items:center}
+main[data-large=true]{max-width:min(100%,800px);display:block!important}
+main[data-large=true] .play-area{overflow-x:auto;max-width:100%;min-width:0}
+main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
+@media(max-width:400px){#creator-screen fieldset,.creator-panel{padding:8px}.creator-tools button{font-size:13px}}
 </style>
 </head>
 <body>
@@ -276,6 +307,7 @@
   <p id="status" role="status"></p>
   <div class="actions">
     <button id="reset" type="button">Reset</button>
+    <button id="creator-save-key" type="button" hidden>Save winning key</button>
     <button id="play-solution" type="button" aria-describedby="solution-note" aria-haspopup="dialog">Show solution</button>
     <button id="replay-pause" type="button" hidden>Pause</button>
     <button id="replay-stop" type="button" hidden>Stop replay</button>
@@ -291,6 +323,47 @@
     <span class="catalog-unlocked">All levels unlocked</span>
   </div>
   <div id="catalog-content"></div>
+</section>
+<section id="creator-screen" hidden aria-label="Level creator">
+  <button id="creator-back" type="button">← Chapters</button>
+  <h1>Level creator</h1>
+  <p class="sub">Design your own deterministic puzzle. The draft is saved on this device; export JSON to share or keep a copy.</p>
+  <div id="creator-form">
+    <fieldset><legend>Opening</legend>
+      <label>Title <input id="creator-title" maxlength="100"></label>
+      <div class="creator-fields"><label>Columns <input type="number" id="creator-width" min="3" max="12"></label><label>Rows <input type="number" id="creator-height" min="3" max="12"></label><label>Seed <input type="number" id="creator-seed" min="0" max="4294967295"></label></div>
+      <p class="sub">Changing dimensions clears terrain and custom board/refills. Changing seed restores the generated opening.</p>
+      <div id="creator-palette"></div>
+      <button id="creator-regenerate" type="button">Restore seeded opening</button>
+    </fieldset>
+    <fieldset><legend>Paint shapes and terrain</legend>
+      <div id="creator-paint" class="creator-tools"></div>
+      <div class="creator-tools">
+      <button type="button" data-brush="layer">Layer</button><button type="button" data-brush="bubble">Bubble</button><label>Hits <input id="creator-hits" type="number" min="1" max="99" value="1"></label><button type="button" data-brush="protect">Protect</button><button type="button" data-brush="frost">Frost</button><button type="button" data-brush="warm">Warmth</button><button type="button" data-brush="pad">Swap pad</button><button type="button" data-brush="cargo">Cargo pair</button><button type="button" data-brush="portal">Portal pair</button><button type="button" data-brush="erase">Erase marks</button>
+      </div>
+      <p class="sub" id="creator-brush-label">Brush: layer</p>
+      <div class="creator-scroll"><div id="creator-board" class="board"></div></div>
+      <details><summary>Upcoming refills (first 9 per source)</summary><div id="creator-queue"></div></details>
+    </fieldset>
+    <fieldset><legend>Goals and move limits</legend>
+      <p class="sub">Collection count 0 means no goal. Set gold, silver and bronze in increasing order. A winning key can set gold later.</p>
+      <div id="creator-collections"></div>
+      <div class="creator-fields"><label>Gold <input id="creator-gold" type="number" min="1" max="198"></label><label>Silver <input id="creator-silver" type="number" min="2" max="199"></label><label>Bronze <input id="creator-bronze" type="number" min="3" max="200"></label></div>
+    </fieldset>
+  </div>
+  <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portal</code> ({entry,exit}), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
+    <button id="creator-apply" type="button">Apply advanced fields</button>
+  </details>
+  <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
+  <p id="creator-key" class="sub"></p>
+  <p id="creator-status" role="status"></p>
+  <details class="creator-panel"><summary>Import / export level JSON</summary>
+    <p class="sub">Export a self-contained draft or winning level. Paste a compatible level JSON to edit it here.</p>
+    <textarea id="creator-json" aria-label="Level JSON" rows="8" spellcheck="false"></textarea>
+    <div class="creator-actions"><button id="creator-export" type="button">Export JSON</button><button id="creator-copy" type="button">Copy JSON</button><button id="creator-import" type="button">Import JSON</button></div>
+  </details>
 </section>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
@@ -348,7 +421,7 @@
       return s >>> 16;
     };
   }
-  function validateLevel(level2) {
+  function validateLevel(level2, { allowDraft = false } = {}) {
     const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
@@ -390,9 +463,11 @@
     if (!Array.isArray(collections) || !targets.length && !collections.length && !delivery && !wishwell && !frostedCells.length && !frostedRefills.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
       throw new Error("Invalid level collection goals: " + id);
     }
-    if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair))) {
+    if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !(allowDraft && solution === void 0) && (!Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair)))) {
       throw new Error("Invalid level medal thresholds or solution: " + id);
     }
+    if (level2.initialBoard !== void 0 && (!Array.isArray(level2.initialBoard) || level2.initialBoard.length !== width * height || level2.initialBoard.some((shape) => !shapes.includes(shape)) || matched(level2, level2.initialBoard).size)) throw new Error("Initial board must contain exactly one allowed shape per cell, with no existing matches.");
+    if (level2.refillPrefixes !== void 0 && (!Array.isArray(level2.refillPrefixes) || level2.refillPrefixes.length !== sourceCount(level2) || level2.refillPrefixes.some((prefix) => !Array.isArray(prefix) || prefix.length > 200 || prefix.some((shape) => !shapes.includes(shape))))) throw new Error("Refill prefixes must have one array per source, with at most 200 allowed shapes each.");
   }
   function adjacent({ width, height }, i, j) {
     const size = width * height;
@@ -467,8 +542,8 @@
       ...wellRemaining ? { wellRemaining: wellRemaining.slice() } : {}
     };
   }
-  function createGame(level2) {
-    validateLevel(level2);
+  function createGame(level2, options) {
+    validateLevel(level2, options);
     const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal } = level2;
     const pads = new Set(freeSwapCells);
     const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
@@ -495,6 +570,8 @@
       // A separate continuation, rather than reading another column's prefix.
       next: rng((seed ^ Math.imul(source + 1, 2654435769) ^ 2246822507) >>> 0)
     }));
+    if (level2.initialBoard) board.splice(0, board.length, ...level2.initialBoard);
+    for (const [source, prefix] of (level2.refillPrefixes ?? []).entries()) streams[source].items.splice(0, prefix.length, ...prefix);
     function refillAt(source, index) {
       const stream = streams[source];
       while (stream.items.length <= index) stream.items.push(shapes[stream.next() % shapes.length]);
@@ -1787,15 +1864,387 @@
     return tags;
   }
 
+  // src/creator.js
+  var KEY = "cascade:creator:v1";
+  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "wishwell", "frostedRefills", "refillPrefixes"];
+  var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...advancedKeys];
+  var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
+  var defaultDraft = () => ({ id: "custom-draft", title: "My puzzle", revision: 1, width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES], targets: [{ cell: 0, hits: 1 }, { cell: 24, hits: 1 }], medals: { gold: 12, silver: 20, bronze: 40 } });
+  function normalizeDraft(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Expected a level object.");
+    const config = Object.fromEntries(allowedKeys.filter((k) => Object.hasOwn(value, k)).map((k) => [k, copy(value[k])]));
+    config.id = "custom-draft";
+    config.revision = 1;
+    if (typeof config.title !== "string" || config.title.length > 100) throw Error("Use a title of up to 100 characters.");
+    if (!Number.isInteger(config.width) || !Number.isInteger(config.height) || config.width < 3 || config.height < 3 || config.width > 12 || config.height > 12) throw Error("Dimensions must be 3\u201312.");
+    if (!config.medals || config.medals.bronze > 200) throw Error("Set bronze to at most 200 moves.");
+    validateLevel(config, { allowDraft: true });
+    const game2 = createGame(config, { allowDraft: true });
+    if (config.solution) {
+      let state2 = game2.start();
+      for (const pair of config.solution) {
+        const result = game2.step(state2, ...pair, { recordWaves: false });
+        if (!result) throw Error("The supplied solution contains an illegal move.");
+        state2 = result.state;
+      }
+      if (!solved(state2)) throw Error("The supplied solution does not solve this level.");
+    }
+    return config;
+  }
+  function withWinningKey(config, path) {
+    const gold = path.length;
+    return normalizeDraft({ ...config, solution: copy(path), medals: { gold, silver: Math.max(gold + 1, config.medals.silver), bronze: Math.max(gold + 2, config.medals.bronze) } });
+  }
+  function loadDraft(storage2) {
+    try {
+      const raw = JSON.parse(storage2?.getItem(KEY));
+      if (raw && typeof raw === "object" && Array.isArray(raw.shapes) && Array.isArray(raw.targets) && raw.medals && Number.isInteger(raw.width) && raw.width >= 3 && raw.width <= 12 && Number.isInteger(raw.height) && raw.height >= 3 && raw.height <= 12) return { ...defaultDraft(), ...raw, id: "custom-draft", revision: 1 };
+    } catch {
+    }
+    return defaultDraft();
+  }
+  function saveDraft(storage2, draft) {
+    try {
+      storage2?.setItem(KEY, JSON.stringify(draft));
+    } catch {
+    }
+  }
+  var $ = (id) => document.getElementById(id);
+  function el(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text !== void 0) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  var toggle = (a, i) => a.includes(i) ? a.filter((x) => x !== i) : [...a, i];
+  function createEditor(storage2, onPlay, onBack) {
+    let draft = loadDraft(storage2), brush = "layer", board = [];
+    const form = $("creator-form"), advanced = $("creator-advanced"), json = $("creator-json");
+    let pendingCargo = null, pendingPortal = null;
+    const status = (text, ok = false) => {
+      $("creator-status").textContent = text;
+      $("creator-status").dataset.ok = String(ok);
+    };
+    function persist() {
+      saveDraft(storage2, draft);
+    }
+    function changed() {
+      delete draft.solution;
+      persist();
+    }
+    function previewGame() {
+      return createGame({ id: "preview", title: "Preview", revision: 1, width: draft.width, height: draft.height, seed: draft.seed, shapes: draft.shapes, targets: [{ cell: 0, hits: 1 }], medals: { gold: 1, silver: 2, bronze: 3 }, squareBlocks: draft.squareBlocks ?? false, waterline: draft.waterline, refillPrefixes: draft.refillPrefixes }, { allowDraft: true });
+    }
+    function renderBoard(focus) {
+      const root = $("creator-board"), queue = $("creator-queue");
+      root.replaceChildren();
+      queue.replaceChildren();
+      try {
+        const vg = previewGame();
+        board = draft.initialBoard ?? vg.start().board;
+        if (board.length !== draft.width * draft.height) throw Error("Board dimensions changed. Regenerate the board.");
+        root.style.setProperty("--columns", draft.width);
+        root.style.minWidth = draft.width * 32 + "px";
+        board.forEach((shape, i) => {
+          const cell = el("button", void 0, "cell");
+          cell.type = "button";
+          cell.dataset.creatorCell = i;
+          const piece = el("span", void 0, "shape");
+          piece.dataset.kind = shape;
+          cell.append(piece);
+          const target = draft.targets?.find((x) => x.cell === i), marks = [];
+          if (target) {
+            cell.classList.add("target");
+            if (target.mode === "nearby") cell.classList.add("nearby");
+            marks.push((target.mode === "nearby" ? "B" : "L") + target.hits);
+          }
+          if (draft.protectedCells?.includes(i)) {
+            cell.classList.add("protected");
+            marks.push("\u25C7");
+          }
+          if (draft.frostedCells?.includes(i)) {
+            cell.classList.add("frosted");
+            marks.push("\u2744");
+          }
+          if (draft.warmCells?.includes(i)) marks.push("\u263C");
+          if (draft.freeSwapCells?.includes(i)) marks.push("\u2194");
+          if (draft.delivery?.start === i || pendingCargo === i) marks.push("\u25CB");
+          if (draft.delivery?.destination === i) marks.push("\u2691");
+          if (draft.track?.includes(i)) marks.push(String(draft.track.indexOf(i) + 1));
+          if (draft.portal?.entry === i || pendingPortal === i) marks.push("IN");
+          if (draft.portal?.exit === i) marks.push("OUT");
+          if (draft.wishwell?.cell === i) marks.push("\u2727");
+          if (draft.waterline !== void 0 && Math.floor(i / draft.width) >= draft.waterline) cell.classList.add("underwater");
+          const marker = el("small", marks.join(" "), "creator-mark");
+          cell.append(marker);
+          cell.setAttribute("aria-label", "Row " + (Math.floor(i / draft.width) + 1) + ", column " + (i % draft.width + 1) + ", " + shape + ", " + marks.join(" "));
+          root.append(cell);
+        });
+        for (let n = 0; n < sourceCount(draft); n++) {
+          const line = el("div", void 0, "creator-refill");
+          line.append(el("b", (n < draft.width ? "Top " : "Bottom ") + (n % draft.width + 1)));
+          for (let j = 0; j < 9; j++) {
+            const piece = el("span", void 0, "shape");
+            piece.dataset.kind = vg.refillAt(n, j);
+            piece.title = piece.dataset.kind;
+            line.append(piece);
+          }
+          queue.append(line);
+        }
+        if (focus !== void 0) root.querySelector('[data-creator-cell="' + focus + '"]')?.focus({ preventScroll: true });
+        if (matched(draft, board).size) status("Opening contains a match. Paint a different shape before playtesting.");
+      } catch (e) {
+        status(e.message);
+      }
+    }
+    function renderBrush() {
+      const paint = $("creator-paint");
+      paint.replaceChildren();
+      for (const shape of draft.shapes) {
+        const button = el("button", void 0, "creator-brush");
+        button.type = "button";
+        button.dataset.brush = "shape:" + shape;
+        const icon = el("span", void 0, "shape");
+        icon.dataset.kind = shape;
+        button.append(icon, el("span", shape));
+        paint.append(button);
+      }
+      for (const button of form.querySelectorAll("[data-brush]")) button.setAttribute("aria-pressed", String(button.dataset.brush === brush));
+      $("creator-brush-label").textContent = "Brush: " + brush.replace("shape:", "paint ");
+    }
+    function render() {
+      for (const key of ["title", "width", "height", "seed"]) $("creator-" + key).value = draft[key];
+      for (const key of ["gold", "silver", "bronze"]) $("creator-" + key).value = draft.medals[key];
+      const palette = $("creator-palette");
+      palette.replaceChildren();
+      for (const shape of SHAPES) {
+        const label = el("label"), input = el("input");
+        input.type = "checkbox";
+        input.value = shape;
+        input.checked = draft.shapes.includes(shape);
+        label.append(input, document.createTextNode(shape));
+        palette.append(label);
+      }
+      const fields = $("creator-collections");
+      fields.replaceChildren();
+      for (const shape of draft.shapes) {
+        const row = el("div", void 0, "creator-collection"), label = el("label", shape), count = el("input"), exact = el("input");
+        count.type = "number";
+        count.min = 0;
+        count.max = 999;
+        count.value = draft.collections?.find((g) => g.shape === shape)?.count ?? 0;
+        count.dataset.collection = shape;
+        count.setAttribute("aria-label", shape + " count");
+        exact.type = "checkbox";
+        exact.dataset.exact = shape;
+        exact.checked = draft.collections?.find((g) => g.shape === shape)?.mode === "exact";
+        exact.setAttribute("aria-label", shape + " exact count");
+        label.append(count);
+        const check = el("label");
+        check.append(exact, document.createTextNode("Exact"));
+        row.append(label, check);
+        fields.append(row);
+      }
+      advanced.value = JSON.stringify(Object.fromEntries(advancedKeys.filter((k) => draft[k] !== void 0).map((k) => [k, draft[k]])), null, 2);
+      $("creator-key").textContent = draft.solution ? "Saved key: " + draft.solution.length + " moves" : "No solution key yet";
+      renderBrush();
+      renderBoard();
+    }
+    form.addEventListener("change", (e) => {
+      const t = e.target;
+      const key = t.id.replace("creator-", "");
+      if (["title", "seed", "width", "height"].includes(key)) {
+        const next = key === "title" ? t.value : Number(t.value);
+        if (key !== "title" && (!Number.isInteger(next) || next < Number(t.min) || next > Number(t.max))) {
+          status("Invalid " + key + ".");
+          render();
+          return;
+        }
+        if (key === "width" || key === "height") {
+          if (next !== draft[key]) {
+            draft.targets = [];
+            for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "track", "wishwell", "waterline"]) delete draft[field];
+            pendingCargo = pendingPortal = null;
+          }
+        }
+        if (key === "seed") delete draft.initialBoard;
+        draft[key] = next;
+        if (key === "title") persist();
+        else changed();
+        render();
+        return;
+      }
+      if (["gold", "silver", "bronze"].includes(key)) {
+        draft.medals[key] = Number(t.value);
+        if (key === "gold") changed();
+        else persist();
+        return;
+      }
+      if (t.closest("#creator-palette")) {
+        const shapes = [...$("creator-palette").querySelectorAll("input:checked")].map((i) => i.value);
+        if (shapes.length < 3) {
+          status("Choose at least three shapes.");
+          render();
+          return;
+        }
+        draft.shapes = shapes;
+        delete draft.initialBoard;
+        delete draft.refillPrefixes;
+        draft.collections = (draft.collections ?? []).filter((g) => shapes.includes(g.shape));
+        if (!shapes.includes("square")) delete draft.squareBlocks;
+        brush = "layer";
+        changed();
+        render();
+        return;
+      }
+      if (t.closest("#creator-collections")) {
+        draft.collections = draft.shapes.map((shape) => ({ shape, count: Number([...$("creator-collections").querySelectorAll("[data-collection]")].find((i) => i.dataset.collection === shape).value), mode: [...$("creator-collections").querySelectorAll("[data-exact]")].find((i) => i.dataset.exact === shape).checked ? "exact" : "at-least" })).filter((g) => g.count > 0);
+        changed();
+      }
+    });
+    form.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-brush]");
+      if (b) {
+        brush = b.dataset.brush;
+        renderBrush();
+        return;
+      }
+      const button = e.target.closest("[data-creator-cell]");
+      if (!button) return;
+      const i = Number(button.dataset.creatorCell);
+      if (brush.startsWith("shape:")) {
+        draft.initialBoard = [...board];
+        draft.initialBoard[i] = brush.slice(6);
+      } else if (["layer", "bubble"].includes(brush)) {
+        const hits = Number($("creator-hits").value);
+        if (!Number.isInteger(hits) || hits < 1 || hits > 99) {
+          status("Enter 1\u201399 hits.");
+          return;
+        }
+        const mode = brush === "bubble" ? "nearby" : "exact";
+        draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
+        draft.targets.push({ cell: i, hits, mode });
+      } else if (brush === "erase") {
+        draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
+        for (const k of ["protectedCells", "frostedCells", "warmCells", "freeSwapCells"]) draft[k] = (draft[k] ?? []).filter((v) => v !== i);
+        if (draft.delivery && [draft.delivery.start, draft.delivery.destination].includes(i)) delete draft.delivery;
+        if (draft.portal && [draft.portal.entry, draft.portal.exit].includes(i)) delete draft.portal;
+        pendingCargo = pendingPortal = null;
+      } else if (brush === "cargo") {
+        if (pendingCargo === null) {
+          pendingCargo = i;
+          status("Select cargo destination.");
+        } else if (pendingCargo !== i) {
+          draft.delivery = { start: pendingCargo, destination: i };
+          pendingCargo = null;
+        }
+      } else if (brush === "portal") {
+        if (pendingPortal === null) {
+          pendingPortal = i;
+          status("Select portal exit.");
+        } else if (pendingPortal !== i) {
+          draft.portal = { entry: pendingPortal, exit: i };
+          pendingPortal = null;
+        }
+      } else {
+        const k = { protect: "protectedCells", frost: "frostedCells", warm: "warmCells", pad: "freeSwapCells" }[brush];
+        if (k) draft[k] = toggle(draft[k] ?? [], i);
+      }
+      changed();
+      render();
+      $("creator-board").querySelector('[data-creator-cell="' + i + '"]')?.focus({ preventScroll: true });
+    });
+    $("creator-regenerate").onclick = () => {
+      delete draft.initialBoard;
+      changed();
+      render();
+      status("Restored the seeded opening.", true);
+    };
+    $("creator-new").onclick = () => {
+      if (!confirm("Replace the current local draft? Export it first if you want to keep it.")) return;
+      draft = defaultDraft();
+      pendingCargo = pendingPortal = null;
+      persist();
+      render();
+      status("New draft.", true);
+    };
+    $("creator-apply").onclick = () => {
+      try {
+        const obj = JSON.parse(advanced.value);
+        if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((k) => !advancedKeys.includes(k))) throw Error("Use only the listed advanced fields.");
+        for (const key of advancedKeys) delete draft[key];
+        Object.assign(draft, obj);
+        changed();
+        render();
+        status("Advanced rules applied; playtest validates the full draft.", true);
+      } catch (e) {
+        status(e.message);
+      }
+    };
+    $("creator-export").onclick = () => {
+      try {
+        const config = normalizeDraft(draft);
+        json.value = JSON.stringify(config, null, 2);
+        json.focus();
+        json.select();
+        status("JSON ready to copy. " + (config.solution ? "Winning key included." : "Draft has no winning key."), true);
+      } catch (e) {
+        status(e.message);
+      }
+    };
+    $("creator-copy").onclick = async () => {
+      try {
+        json.value = JSON.stringify(normalizeDraft(draft), null, 2);
+        await navigator.clipboard.writeText(json.value);
+        status("Copied level JSON.", true);
+      } catch (e) {
+        json.focus();
+        json.select();
+        status("Could not copy automatically. Use Export JSON and copy the selected text.");
+      }
+    };
+    $("creator-import").onclick = () => {
+      try {
+        const normalized = normalizeDraft(JSON.parse(json.value));
+        draft = normalized;
+        pendingCargo = pendingPortal = null;
+        persist();
+        render();
+        status("Imported into local draft.", true);
+      } catch (e) {
+        status(e.message);
+      }
+    };
+    $("creator-play").onclick = () => {
+      try {
+        const config = normalizeDraft(draft), g = createGame(config, { allowDraft: true });
+        if (failed(g.start()) || !g.legalSwaps(g.start()).length) throw Error("This opening is already impossible or has no legal moves.");
+        onPlay(config);
+      } catch (e) {
+        status(e.message);
+      }
+    };
+    $("creator-back").onclick = onBack;
+    return { show() {
+      render();
+    }, getDraft() {
+      return normalizeDraft(draft);
+    }, capture(config, path) {
+      draft = withWinningKey(config, path);
+      persist();
+      return copy(draft);
+    } };
+  }
+
   // src/progress.js
-  var KEY = "cascade:best:v1";
+  var KEY2 = "cascade:best:v1";
   var keyFor = (level2) => level2.id + "@" + level2.revision;
   function createProgress(storage2, levels) {
     const current = new Map(levels.map((level2) => [keyFor(level2), level2]));
     const records = /* @__PURE__ */ new Map();
     function mergeSaved() {
       try {
-        const saved = JSON.parse(storage2?.getItem(KEY) ?? "{}");
+        const saved = JSON.parse(storage2?.getItem(KEY2) ?? "{}");
         for (const [key, moves] of Object.entries(saved ?? {})) {
           if (!Number.isSafeInteger(moves) || moves < 1) continue;
           const level2 = current.get(key);
@@ -1818,7 +2267,7 @@
       if (!config || !Number.isSafeInteger(moves) || moves < 1 || !medalFor(config, moves) || best(config) !== null && best(config) <= moves) return false;
       records.set(key, moves);
       try {
-        storage2?.setItem(KEY, JSON.stringify(Object.fromEntries(records)));
+        storage2?.setItem(KEY2, JSON.stringify(Object.fromEntries(records)));
       } catch {
       }
       return true;
@@ -1946,7 +2395,7 @@
   }
 
   // src/app.js
-  var $ = (id) => document.getElementById(id);
+  var $2 = (id) => document.getElementById(id);
   var MEDALS = ["bronze", "silver", "gold"];
   var capitalize = (str) => str[0].toUpperCase() + str.slice(1);
   var PREVIEW = 9;
@@ -1977,6 +2426,9 @@
   var busy = false;
   var dead = false;
   var turn = 0;
+  var customPlay = false;
+  var customConfig = null;
+  var playedPath = [];
   var replay = null;
   var activeMotion = null;
   var REPLAY_CUE = 1e3;
@@ -2000,7 +2452,7 @@
     return best === null ? "Not cleared" : capitalize(medalFor(config, best)) + " \xB7 " + moveLabel(best);
   }
   function renderBest() {
-    $("best").textContent = "Personal best: " + bestLabel(level);
+    $2("best").textContent = customPlay ? "Playtest only \xB7 campaign medals unchanged" : "Personal best: " + bestLabel(level);
   }
   function groupSummary(group) {
     const cleared = group.levels.filter((config) => progress.best(config) !== null).length;
@@ -2020,22 +2472,22 @@
     const kind = group.id === "test" ? "Test" : group.id === "archive" ? "Archive" : null;
     const number = element("span", "chapter-number", kind ?? group.id.slice(8));
     number.setAttribute("aria-hidden", "true");
-    const copy = element("div", "chapter-copy");
-    copy.append(element("strong", null, group.title), element("span", "chapter-description", group.note ?? (group.start === group.end ? "Level " + group.start : "Levels " + group.start + "\u2013" + group.end)));
+    const copy2 = element("div", "chapter-copy");
+    copy2.append(element("strong", null, group.title), element("span", "chapter-description", group.note ?? (group.start === group.end ? "Level " + group.start : "Levels " + group.start + "\u2013" + group.end)));
     const meter = element("span", "chapter-meter");
     meter.setAttribute("aria-hidden", "true");
     const fill = element("span");
     fill.style.width = (total ? cleared / total * 100 : 0) + "%";
     meter.append(fill);
-    copy.append(meter, element("span", "chapter-progress", text));
+    copy2.append(meter, element("span", "chapter-progress", text));
     const chevron = element("span", "chapter-chevron", "\u203A");
     chevron.setAttribute("aria-hidden", "true");
-    button.append(number, copy, chevron);
+    button.append(number, copy2, chevron);
     button.addEventListener("click", () => openScreen(group.id));
     return button;
   }
   function renderCatalog(group) {
-    const root = $("catalog-content");
+    const root = $2("catalog-content");
     if (!group) {
       const heading = element("h2", "catalog-heading", "Chapters");
       heading.tabIndex = -1;
@@ -2045,6 +2497,11 @@
       const labHeading = element("h2", "catalog-lab-heading", "Extra puzzles");
       const extras = element("div", "chapter-grid extra-chapters");
       extras.append(...groups.filter((g) => g.start === void 0).map(chapterCard));
+      const creatorCard = element("button", "chapter-card creator-card");
+      creatorCard.type = "button";
+      creatorCard.append(element("span", "chapter-number", "\u270E"), element("strong", null, "Level creator"), element("span", "chapter-description", "Design and play your own levels \u203A"));
+      creatorCard.addEventListener("click", () => openScreen("creator"));
+      extras.append(creatorCard);
       root.replaceChildren(heading, grid2, labHeading, extras);
       return heading;
     }
@@ -2082,16 +2539,41 @@
   }
   function renderRoute(initial = false) {
     const route = catalogRoute(location.hash);
+    const path = location.hash.slice(1);
+    $2("creator-screen").hidden = true;
+    if (path === "creator" || path === "creator-play") {
+      if (level && busy) reset();
+      $2("level-catalog").hidden = true;
+      if (path === "creator-play") {
+        try {
+          customConfig = customConfig ?? editor.getDraft();
+          $2("game-screen").hidden = false;
+          selectLevel(customConfig);
+          document.title = "Cascade \u2014 Playtest";
+        } catch {
+          openScreen("creator");
+          return;
+        }
+      } else {
+        customConfig = null;
+        $2("game-screen").hidden = true;
+        $2("creator-screen").hidden = false;
+        editor.show();
+        document.title = "Cascade \u2014 Level creator";
+      }
+      window.scrollTo(0, 0);
+      return;
+    }
     if (route.level) {
-      $("level-catalog").hidden = true;
-      $("game-screen").hidden = false;
-      if (route.level !== level) selectLevel(selectionKey(route.level));
-      if (!initial) $("level-title").focus({ preventScroll: true });
+      $2("level-catalog").hidden = true;
+      $2("game-screen").hidden = false;
+      if (route.level !== level || customPlay) selectLevel(selectionKey(route.level));
+      if (!initial) $2("level-title").focus({ preventScroll: true });
       document.title = "Cascade \u2014 " + level.title;
     } else {
       if (level && busy) reset();
-      $("game-screen").hidden = true;
-      $("level-catalog").hidden = false;
+      $2("game-screen").hidden = true;
+      $2("level-catalog").hidden = false;
       const heading = renderCatalog(route.group);
       if (!initial) heading.focus({ preventScroll: true });
       document.title = route.group ? "Cascade \u2014 " + route.group.title : "Cascade \u2014 Chapters";
@@ -2100,7 +2582,7 @@
   }
   function renderMedals() {
     const best = progress.best(level);
-    $("medals").replaceChildren(...MEDALS.map((medal) => {
+    $2("medals").replaceChildren(...MEDALS.map((medal) => {
       const card = element("div", "medal");
       card.dataset.medal = medal;
       card.dataset.earned = String(best !== null && best <= level.medals[medal]);
@@ -2122,10 +2604,10 @@
       item.append(icon, label);
       return { item, label };
     });
-    $("collection-goals").replaceChildren(...collectionNodes.map((goal) => goal.item));
-    $("collection-goals").hidden = !collectionNodes.length;
-    $("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
-    $("collection-goals").dataset.mixed = String(mixedCollections(level));
+    $2("collection-goals").replaceChildren(...collectionNodes.map((goal) => goal.item));
+    $2("collection-goals").hidden = !collectionNodes.length;
+    $2("collection-goals").dataset.multiple = String(collectionNodes.length > 1);
+    $2("collection-goals").dataset.mixed = String(mixedCollections(level));
   }
   function makeWellGoals() {
     const wishes = level.wishwell?.wishes ?? [];
@@ -2136,17 +2618,17 @@
       item.append(icon, label);
       return { item, label };
     });
-    const panel = $("well-goals");
+    const panel = $2("well-goals");
     panel.replaceChildren(...wellNodes.length ? [element("span", "well-label", "Wishes:"), ...wellNodes.map((n) => n.item)] : []);
     panel.hidden = !wellNodes.length;
   }
   function makeBoard() {
     document.querySelector("main").dataset.tall = String(level.height > level.width + 1);
     document.querySelector("main").dataset.water = String(hasWater(level));
-    $("board").style.setProperty("--columns", level.width);
-    $("queues").style.setProperty("--columns", level.width);
-    $("bottom-queues").style.setProperty("--columns", level.width);
-    $("board").setAttribute("aria-label", level.width + " by " + level.height + " puzzle board");
+    $2("board").style.setProperty("--columns", level.width);
+    $2("queues").style.setProperty("--columns", level.width);
+    $2("bottom-queues").style.setProperty("--columns", level.width);
+    $2("board").setAttribute("aria-label", level.width + " by " + level.height + " puzzle board");
     cells = Array.from({ length: level.width * level.height }, (_, i) => {
       const button = element("button", "cell");
       button.type = "button";
@@ -2202,7 +2684,7 @@
       }
       return { button, shape, count, frostBadge };
     });
-    $("board").replaceChildren(...cells.map((cell) => cell.button));
+    $2("board").replaceChildren(...cells.map((cell) => cell.button));
     upcoming = [];
     function makeQueues(side, container) {
       const columns = [];
@@ -2226,12 +2708,12 @@
       }
       container.replaceChildren(...columns);
     }
-    makeQueues("top", $("queues"));
+    makeQueues("top", $2("queues"));
     const water = hasWater(level);
-    $("top-queue-caption").textContent = (water ? "Air refills" : "Refills") + " \u2193 Next shape nearest the board (9 shown).";
-    $("bottom-refills").hidden = !water;
-    if (water) makeQueues("bottom", $("bottom-queues"));
-    else $("bottom-queues").replaceChildren();
+    $2("top-queue-caption").textContent = (water ? "Air refills" : "Refills") + " \u2193 Next shape nearest the board (9 shown).";
+    $2("bottom-refills").hidden = !water;
+    if (water) makeQueues("bottom", $2("bottom-queues"));
+    else $2("bottom-queues").replaceChildren();
   }
   function draw(view = state, hits = /* @__PURE__ */ new Set(), targetHits = /* @__PURE__ */ new Set(), impactSources = /* @__PURE__ */ new Set()) {
     const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
@@ -2287,33 +2769,33 @@
       tile.title = label;
       tile.setAttribute("aria-label", label);
     }));
-    $("moves").textContent = "Moves: " + view.moves + "/" + level.medals.bronze;
+    $2("moves").textContent = "Moves: " + view.moves + "/" + level.medals.bronze;
     for (const [id, label, nearby] of [["cleared", "Layers", false], ["bubbles", "Bubbles", true]]) {
       const targets = level.targets.filter((t) => t.mode === "nearby" === nearby);
       const total = targets.reduce((sum, t) => sum + t.hits, 0);
       const left = targets.reduce((sum, t) => sum + view.remaining[t.cell], 0);
-      $(id).hidden = !total;
-      $(id).textContent = label + ": " + (total - left) + "/" + total;
+      $2(id).hidden = !total;
+      $2(id).textContent = label + ": " + (total - left) + "/" + total;
     }
-    $("frost-status").hidden = !view.frostedCells;
+    $2("frost-status").hidden = !view.frostedCells;
     if (view.frostedCells) {
       const total = (level.frostedCells?.length ?? 0) + (level.frostedRefills?.length ?? 0);
       const pending = view.pendingFrost ?? 0;
-      $("frost-status").textContent = "Frost: " + (total - view.frostedCells.length - pending) + "/" + total + (level.frostedRefills?.length ? " \xB7 " + pending + " queued" : "");
-    } else $("frost-status").textContent = "";
-    $("delivery-status").hidden = !view.delivery;
+      $2("frost-status").textContent = "Frost: " + (total - view.frostedCells.length - pending) + "/" + total + (level.frostedRefills?.length ? " \xB7 " + pending + " queued" : "");
+    } else $2("frost-status").textContent = "";
+    $2("delivery-status").hidden = !view.delivery;
     if (view.delivery) {
       const { cell, destination, pastGoal } = view.delivery;
-      $("delivery-status").textContent = "Cargo: " + (cell === null ? "lost" : pastGoal ? "past flag" : cell === destination ? "at flag" : "en route");
-      $("delivery-status").dataset.state = cell === null || pastGoal ? "lost" : cell === destination ? "arrived" : "moving";
+      $2("delivery-status").textContent = "Cargo: " + (cell === null ? "lost" : pastGoal ? "past flag" : cell === destination ? "at flag" : "en route");
+      $2("delivery-status").dataset.state = cell === null || pastGoal ? "lost" : cell === destination ? "arrived" : "moving";
     } else {
-      $("delivery-status").textContent = "";
-      delete $("delivery-status").dataset.state;
+      $2("delivery-status").textContent = "";
+      delete $2("delivery-status").dataset.state;
     }
-    $("protected-left").hidden = !protectedSet.size;
+    $2("protected-left").hidden = !protectedSet.size;
     const intact = protectedSet.size - (view.breachedCells?.length ?? 0);
-    $("protected-left").textContent = "Intact: " + intact + "/" + protectedSet.size;
-    $("protected-left").classList.toggle("breached", intact < protectedSet.size);
+    $2("protected-left").textContent = "Intact: " + intact + "/" + protectedSet.size;
+    $2("protected-left").classList.toggle("breached", intact < protectedSet.size);
     wellNodes.forEach(({ item, label }, i) => {
       const wish = level.wishwell.wishes[i], remaining = view.wellRemaining[i];
       label.textContent = wish.count - remaining + "/" + wish.count;
@@ -2332,7 +2814,7 @@
     });
   }
   var say = (text) => {
-    $("status").textContent = text;
+    $2("status").textContent = text;
   };
   function failureMessage() {
     const goals = level.collections ?? [];
@@ -2354,11 +2836,13 @@
   var delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   var pause = () => delay(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
   function renderReplayControls() {
-    $("play-solution").hidden = Boolean(replay);
-    $("play-solution").disabled = busy;
-    $("replay-pause").hidden = !replay;
-    $("replay-stop").hidden = !replay;
-    $("replay-pause").textContent = replay?.paused ? "Resume" : "Pause";
+    $2("play-solution").hidden = Boolean(replay) || !level?.solution;
+    $2("solution-note").hidden = !level?.solution;
+    $2("creator-save-key").hidden = !(customPlay && !replay && state && solved(state) && playedPath.length === state.moves);
+    $2("play-solution").disabled = busy;
+    $2("replay-pause").hidden = !replay;
+    $2("replay-stop").hidden = !replay;
+    $2("replay-pause").textContent = replay?.paused ? "Resume" : "Pause";
   }
   async function replayWait(token, ms) {
     let remaining = ms;
@@ -2384,7 +2868,7 @@
     };
   }
   async function replayMotion(token, options, replayMode = true) {
-    const batch = playReplayBatch({ board: $("board"), cells, width: level.width, entries: [], ...options });
+    const batch = playReplayBatch({ board: $2("board"), cells, width: level.width, entries: [], ...options });
     activeMotion = batch;
     batch.setPaused(Boolean(replay?.paused));
     await batch.finished;
@@ -2501,11 +2985,12 @@
   }
   function reset() {
     turn++;
-    if ($("solution-confirm").open) $("solution-confirm").close();
+    if ($2("solution-confirm").open) $2("solution-confirm").close();
     activeMotion?.dispose();
     activeMotion = null;
     replay = null;
     state = game.start();
+    playedPath = [];
     selected = -1;
     busy = false;
     dead = !failed(state) && game.legalSwaps(state).length === 0;
@@ -2532,9 +3017,9 @@
       } else {
         icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : kind === "portal" ? "\u21C4" : "2";
       }
-      const copy = element("div");
-      copy.append(element("strong", null, label + ": "), document.createTextNode(description));
-      row.append(icon, copy);
+      const copy2 = element("div");
+      copy2.append(element("strong", null, label + ": "), document.createTextNode(description));
+      row.append(icon, copy2);
       rules.push(row);
     }
     if (config.targets.some((target) => target.hits > 1 && target.mode !== "nearby"))
@@ -2569,22 +3054,26 @@
       addRule("well", "Wishwell", "After each valid move settles, the well swallows the piece on its \u2727 tile, once. Only those offerings fill its wishes; extra pieces are fine. New matches settle afterward.");
     if (config.squareBlocks)
       addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
-    const panel = $("special-rules");
+    const panel = $2("special-rules");
     panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
     panel.hidden = rules.length === 0;
     document.querySelector("main").dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
-    level = ALL_LEVELS.find((config) => selectionKey(config) === id);
-    game = createGame(level);
+    customPlay = typeof id === "object";
+    level = customPlay ? id : ALL_LEVELS.find((config) => selectionKey(config) === id);
+    game = createGame(level, { allowDraft: customPlay });
+    $2("game-screen").dataset.custom = String(customPlay);
+    $2("game-screen").dataset.large = String(level.width > 7);
+    $2("game-screen").style.setProperty("--board-min", level.width * 35 + "px");
     targetByCell = new Map(level.targets.map((target) => [target.cell, target]));
     protectedSet = new Set(level.protectedCells ?? []);
     freeSwapSet = new Set(level.freeSwapCells ?? []);
     const track = level.track ?? [];
     trackDest = new Map(track.map((from, i) => [from, track[(i + 1) % track.length]]));
-    $("level-title").textContent = level.title;
+    $2("level-title").textContent = level.title;
     const group = catalogGroups().find((group2) => group2.levels.includes(level));
-    $("level-group").textContent = level.proposedFor ? "Test \xB7 Alternative for level " + level.proposedFor : group.title;
+    $2("level-group").textContent = level.proposedFor ? "Test \xB7 Alternative for level " + level.proposedFor : group?.title ?? "Creator \xB7 Playtest";
     document.title = "Cascade \u2014 " + level.title;
     const instructions = [];
     const layers = level.targets.some((t) => t.mode !== "nearby");
@@ -2601,7 +3090,7 @@
       const amounts = goals.map(({ shape, count, mode }) => (someExact && !allExact ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
       instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by clearing them anywhere on the board.");
     }
-    $("instructions").textContent = instructions.join(" ");
+    $2("instructions").textContent = instructions.join(" ");
     renderSpecialRules(level);
     renderBest();
     renderMedals();
@@ -2660,10 +3149,11 @@
     }
     if (!await animateWaves(result, token)) return;
     state = result.state;
+    if (customPlay) playedPath.push(pair);
     busy = false;
     renderReplayControls();
     if (solved(state)) {
-      const personalBest = progress.record(level, state.moves);
+      const personalBest = !customPlay && progress.record(level, state.moves);
       renderBest();
       renderMedals();
       say(capitalize(medalFor(level, state.moves)) + "! Solved in " + moveLabel(state.moves) + "." + (personalBest ? " New personal best." : ""));
@@ -2687,8 +3177,8 @@
     replay = { paused: false, pair: null, move: 0, total: level.solution.length };
     busy = true;
     renderReplayControls();
-    $("replay-pause").focus({ preventScroll: true });
-    $("board").scrollIntoView({ block: "nearest", behavior: "auto" });
+    $2("replay-pause").focus({ preventScroll: true });
+    $2("board").scrollIntoView({ block: "nearest", behavior: "auto" });
     try {
       for (const [k, pair] of level.solution.entries()) {
         replay.move = k + 1;
@@ -2717,42 +3207,66 @@
     }
   }
   function requestSolution() {
-    if (busy || replay) return;
-    const prompt = $("solution-confirm");
+    if (busy || replay || !level.solution) return;
+    const prompt = $2("solution-confirm");
     if (prompt.open) return;
     if (typeof prompt.showModal === "function") {
       prompt.showModal();
-      $("solution-cancel").focus({ preventScroll: true });
+      $2("solution-cancel").focus({ preventScroll: true });
     } else if (window.confirm("Reveal the solution? This resets the board and plays the winning moves.")) {
       playSolution();
     }
   }
-  $("levels-open").addEventListener("click", () => openScreen(catalogGroups().find((g) => g.levels.includes(level)).id));
-  $("play-solution").addEventListener("click", requestSolution);
-  $("solution-cancel").addEventListener("click", () => {
-    if ($("solution-confirm").open) $("solution-confirm").close();
+  var editor = createEditor(storage, (config) => {
+    customConfig = config;
+    openScreen("creator-play");
+  }, () => {
+    customConfig = null;
+    openScreen("");
   });
-  $("solution-reveal").addEventListener("click", () => {
-    if (!$("solution-confirm").open) return;
-    $("solution-confirm").close();
+  $2("levels-open").addEventListener("click", () => {
+    if (customPlay) {
+      customConfig = null;
+      openScreen("creator");
+    } else openScreen(catalogGroups().find((g) => g.levels.includes(level)).id);
+  });
+  $2("creator-save-key").addEventListener("click", () => {
+    try {
+      customConfig = editor.capture(level, playedPath);
+      level = customConfig;
+      game = createGame(level, { allowDraft: true });
+      renderMedals();
+      renderReplayControls();
+      say("Winning key saved to your local draft. Return to creator to export JSON.");
+    } catch (e) {
+      say(e.message);
+    }
+  });
+  $2("play-solution").addEventListener("click", requestSolution);
+  $2("solution-cancel").addEventListener("click", () => {
+    if ($2("solution-confirm").open) $2("solution-confirm").close();
+  });
+  $2("solution-reveal").addEventListener("click", () => {
+    if (!$2("solution-confirm").open) return;
+    $2("solution-confirm").close();
     playSolution();
   });
-  $("replay-pause").addEventListener("click", () => {
+  $2("replay-pause").addEventListener("click", () => {
     if (!replay) return;
     replay.paused = !replay.paused;
     activeMotion?.setPaused(replay.paused);
     renderReplayControls();
   });
-  $("replay-stop").addEventListener("click", () => {
+  $2("replay-stop").addEventListener("click", () => {
     if (!replay) return;
     reset();
     say("Replay stopped. Select a shape to begin.");
   });
-  $("board").addEventListener("click", (event) => {
+  $2("board").addEventListener("click", (event) => {
     const cell = event.target.closest("[data-cell]");
     if (cell) choose(Number(cell.dataset.cell));
   });
-  $("reset").addEventListener("click", reset);
+  $2("reset").addEventListener("click", reset);
   window.addEventListener("hashchange", () => renderRoute());
   renderRoute(true);
 })();

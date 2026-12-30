@@ -30,6 +30,7 @@
   <p id="status" role="status"></p>
   <div class="actions">
     <button id="reset" type="button">Reset</button>
+    <button id="creator-save-key" type="button" hidden>Save winning key</button>
     <button id="play-solution" type="button" aria-describedby="solution-note" aria-haspopup="dialog">Show solution</button>
     <button id="replay-pause" type="button" hidden>Pause</button>
     <button id="replay-stop" type="button" hidden>Stop replay</button>
@@ -45,6 +46,47 @@
     <span class="catalog-unlocked">All levels unlocked</span>
   </div>
   <div id="catalog-content"></div>
+</section>
+<section id="creator-screen" hidden aria-label="Level creator">
+  <button id="creator-back" type="button">← Chapters</button>
+  <h1>Level creator</h1>
+  <p class="sub">Design your own deterministic puzzle. The draft is saved on this device; export JSON to share or keep a copy.</p>
+  <div id="creator-form">
+    <fieldset><legend>Opening</legend>
+      <label>Title <input id="creator-title" maxlength="100"></label>
+      <div class="creator-fields"><label>Columns <input type="number" id="creator-width" min="3" max="12"></label><label>Rows <input type="number" id="creator-height" min="3" max="12"></label><label>Seed <input type="number" id="creator-seed" min="0" max="4294967295"></label></div>
+      <p class="sub">Changing dimensions clears terrain and custom board/refills. Changing seed restores the generated opening.</p>
+      <div id="creator-palette"></div>
+      <button id="creator-regenerate" type="button">Restore seeded opening</button>
+    </fieldset>
+    <fieldset><legend>Paint shapes and terrain</legend>
+      <div id="creator-paint" class="creator-tools"></div>
+      <div class="creator-tools">
+      <button type="button" data-brush="layer">Layer</button><button type="button" data-brush="bubble">Bubble</button><label>Hits <input id="creator-hits" type="number" min="1" max="99" value="1"></label><button type="button" data-brush="protect">Protect</button><button type="button" data-brush="frost">Frost</button><button type="button" data-brush="warm">Warmth</button><button type="button" data-brush="pad">Swap pad</button><button type="button" data-brush="cargo">Cargo pair</button><button type="button" data-brush="portal">Portal pair</button><button type="button" data-brush="erase">Erase marks</button>
+      </div>
+      <p class="sub" id="creator-brush-label">Brush: layer</p>
+      <div class="creator-scroll"><div id="creator-board" class="board"></div></div>
+      <details><summary>Upcoming refills (first 9 per source)</summary><div id="creator-queue"></div></details>
+    </fieldset>
+    <fieldset><legend>Goals and move limits</legend>
+      <p class="sub">Collection count 0 means no goal. Set gold, silver and bronze in increasing order. A winning key can set gold later.</p>
+      <div id="creator-collections"></div>
+      <div class="creator-fields"><label>Gold <input id="creator-gold" type="number" min="1" max="198"></label><label>Silver <input id="creator-silver" type="number" min="2" max="199"></label><label>Bronze <input id="creator-bronze" type="number" min="3" max="200"></label></div>
+    </fieldset>
+  </div>
+  <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portal</code> ({entry,exit}), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
+    <button id="creator-apply" type="button">Apply advanced fields</button>
+  </details>
+  <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
+  <p id="creator-key" class="sub"></p>
+  <p id="creator-status" role="status"></p>
+  <details class="creator-panel"><summary>Import / export level JSON</summary>
+    <p class="sub">Export a self-contained draft or winning level. Paste a compatible level JSON to edit it here.</p>
+    <textarea id="creator-json" aria-label="Level JSON" rows="8" spellcheck="false"></textarea>
+    <div class="creator-actions"><button id="creator-export" type="button">Export JSON</button><button id="creator-copy" type="button">Copy JSON</button><button id="creator-import" type="button">Import JSON</button></div>
+  </details>
 </section>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
