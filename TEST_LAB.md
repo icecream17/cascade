@@ -98,7 +98,9 @@ model-generated replay ratings below:
 | 7 — Precision landing | Solved unlike the earlier attempt, but not particularly logically; original and test feel similar. |
 | 8 — Four hearts | Subtle; did not find gold. |
 | 16 — Precision passage | Forgot that squares can match in 2×2 blocks; probably hard or very hard even with that remembered. |
+| 19 — Moving ice | "solved, not exactly comparable" |
 | 25 — Against the current | Excellent combination of mechanics; clever use of the bubble as a hint. |
+| 26 — Portal timing | "couldn't solve it" |
 
 **Replay satisfaction is a distinct axis from the puzzle's difficulty and
 clarity.** Steven prefers a satisfying replay over a merely simple or direct
