@@ -268,6 +268,9 @@
 .creator-collection input[type=number]{max-width:75px}
 .creator-refill{display:flex;gap:5px;align-items:center;margin:5px 0;flex-wrap:wrap}
 .creator-refill b{min-width:76px;font-size:13px}
+.creator-recovery{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:end}
+.creator-recovery label{min-width:0;flex:1 1 200px;display:grid!important}
+.creator-recovery select{min-width:0;max-width:100%;width:100%;padding:8px;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--edge);border-radius:5px}
 #creator-status{font-weight:650;color:var(--error)}
 #creator-status[data-ok=true]{color:var(--success)}
 .creator-card{align-items:center}

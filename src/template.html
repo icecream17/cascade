@@ -55,7 +55,7 @@
     <fieldset><legend>Opening</legend>
       <label>Title <input id="creator-title" maxlength="100"></label>
       <div class="creator-fields"><label>Columns <input type="number" id="creator-width" min="3" max="12"></label><label>Rows <input type="number" id="creator-height" min="3" max="12"></label><label>Seed <input type="number" id="creator-seed" min="0" max="4294967295"></label></div>
-      <p class="sub">Changing dimensions clears terrain and custom board/refills. Changing seed restores the generated opening.</p>
+      <p class="sub">Resizing resets terrain and opening data; a recovery copy is kept. Changing the seed keeps a painted opening and refill prefixes. Use Restore seeded opening to regenerate it.</p>
       <div id="creator-palette"></div>
       <button id="creator-regenerate" type="button">Restore seeded opening</button>
     </fieldset>
@@ -80,6 +80,8 @@
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
   <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
+  <div class="creator-recovery"><label>Previous drafts <select id="creator-history" aria-label="Recovery history"></select></label><button id="creator-restore" type="button">Restore selected draft</button></div>
+  <p class="sub">Up to eight recent backups are kept locally before major changes.</p>
   <p id="creator-key" class="sub"></p>
   <p id="creator-status" role="status"></p>
   <details class="creator-panel"><summary>Import / export level JSON</summary>

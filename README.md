@@ -8,7 +8,7 @@ Hopefully good match-three levels, with deterministic puzzles built from seeded,
 - **level 2:** clear four marked positions; the center has two layers. Gold / silver / bronze: 4 / 6 / 10 moves.
 - **level 3:** clear stacked layers and pop bubbles (dashed + marks accept a clear on the cell or its orthogonal neighbors). Gold / silver / bronze: 5 / 7 / 12 moves.
 - **level 4:** collect 18 hearts. Hearts match along both diagonals as well as rows and columns. Gold / silver / bronze: 3 / 5 / 10 moves. (Revision 2; previous level 4 medals are separate.)
-- **level 5:** on a 6-column × 4-row board, match exactly 4 circles and 6 squares. Overshooting either count loses the attempt. Gold / silver / bronze: 4 / 6 / 9 moves.
+- **level 5:** on a 5×5 board, match exactly five hearts and six squares. Overshooting either count loses the attempt. Gold / silver / bronze: 4 / 6 / 9 moves.
 - **level 6:** clear three layers without clearing the protected center tile at any point in a cascade. Gold / silver / bronze: 4 / 7 / 10 moves.
 - **level 7:** on a 4-column × 7-row board, clear two layers in each bottom cell. Falling trapezoids crush the piece underneath after a match. Gold / silver / bronze: 4 / 6 / 10 moves.
 - **level 8:** on a 4×5 board with five types of shape, combine hearts and heavy trapezoids to pop one bubble and remove three layers. Gold / silver / bronze: 4 / 6 / 10 moves.
@@ -28,12 +28,14 @@ Hopefully good match-three levels, with deterministic puzzles built from seeded,
 - **level 22:** fulfill a Wishwell’s four wishes, one of each classic shape. It swallows the piece on its marked tile once per settled move, then resolves any new matches. Gold / silver / bronze: 4 / 7 / 12 moves.
 - **level 23:** use the swap pad to feed the Wishwell two squares and one star. Gold / silver / bronze: 3 / 5 / 9 moves.
 - **level 24:** clear frost at a fixed waterline and two frozen refills arriving from below. Air falls; submerged shapes rise. Gold / silver / bronze: 4 / 7 / 12 moves.
-- **level 25:** land the frozen cargo on the warm tile rather than dropping it past the sun, then reach the flag. Gold / silver / bronze: 4 / 7 / 12 moves.
+- **level 25:** land the frozen cargo on the underwater warm tile, then deliver it laterally while popping a distant bubble. Gold / silver / bronze: 6 / 8 / 10 moves.
 - **level 26:** clear the portal entrance to exchange its settled piece with the distant exit and deliver cargo uphill. Gold / silver / bronze: 4 / 7 / 12 moves.
 
-Cascade opens on the chapter screen (1–10, 11–25, and 26 onward), with medal counts, mechanic tags, a **Test chapter** of 16 provisional alternate designs, and seven playable Earlier versions. All levels are unlocked. Test and archive medals are separate from main medals. In a puzzle, **← Levels** returns to its chapter.
+Cascade opens on the chapter screen (1–10, 11–25, and 26 onward), with medal counts, mechanic tags, a **Test chapter** of 14 provisional alternate designs and one diagnostic, and nine playable Earlier versions. All levels are unlocked. Test and archive medals are separate from main medals. In a puzzle, **← Levels** returns to its chapter.
 
 Select adjacent shapes; only swaps creating a match count unless the level includes a swap pad. Ordinary shapes match three or more in rows and columns; a level may enable special matching such as heart diagonals or square blocks. Marks belong to positions, not moving shapes. Each clear wave removes at most one layer or pops at most one bubble per position, even at an intersection or when multiple neighbors are cleared. A heavy trapezoid that falls after a match crushes the piece below its landing spot in a separate simultaneous impact wave; new arrivals, bottom-row landings, and falling caused by impacts do not trigger a crush. Impacts count as ordinary clears for objectives. In a moving-track level, the marked loop advances its pieces one position after the initial cascades, then resolves any new matches without advancing again. The next nine refills per source are visible, with the next shape closest to the board (air above, water below), and reset restores the exact same board and streams. Best clears are saved locally on this browser when storage is available. Show solution asks before revealing anything, then replays the authored key from reset on the board, highlighting each swap and showing every cascade slowly. Pause, resume or stop anytime; replays never earn medals or alter personal bests.
+
+The [level creator](https://icecream17.github.io/cascade/#creator) supports generated or painted openings, deterministic refill prefixes, terrain, playtesting and JSON exchange. Before major destructive edits it keeps up to eight local recovery snapshots, including in-progress drafts. Use Previous drafts to restore one; restoring swaps the selected snapshot with the current draft. A seed change preserves explicit painted cells and refill prefixes, but invalidates an authored key. Export JSON for durable copies beyond this local recovery history.
 
 ## Development
 

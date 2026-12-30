@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultDraft,normalizeDraft,withWinningKey,loadDraft,saveDraft} from '../src/creator.js';
+import {defaultDraft,normalizeDraft,withWinningKey,loadDraft,saveDraft,createDraftHistory} from '../src/creator.js';
 import {createGame,validateLevel,solved} from '../src/engine.js';
 import {LEVELS} from '../src/levels.js';
 
@@ -59,4 +59,35 @@ test('portal cascades arm unused pairs but cannot rearm the pair that just fired
  assert.deepEqual(w[4].shifts,[{from:3,to:20},{from:20,to:3}]);
  assert.equal(game.step(state,5,6,{recordWaves:false}).state.moves,move.state.moves);
  assert.deepEqual(game.step(state,5,6,{recordWaves:false}).state,move.state);
+});
+
+
+test('successive destructive changes retain exact, reload-safe draft snapshots',()=>{
+ const map=new Map(),storage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)};
+ const draft={...defaultDraft(),title:'Painted',width:10,height:8,targets:[{cell:79,hits:2}],freeSwapCells:[4],
+   portals:[{entry:2,exit:3},{entry:5,exit:6}],refillPrefixes:Array.from({length:10},()=>['circle']),
+   initialBoard:Array(80).fill('square'),solution:[[0,1]]}; // intentionally unfinished or invalid drafts are retained verbatim.
+ const official='cascade:best:v1';map.set(official,'{"test-1@1":3}');
+ const original=JSON.parse(JSON.stringify(draft)),history=createDraftHistory(storage);
+ assert(history.remember(draft,'Before resize'));
+ draft.width=11;draft.targets=[];delete draft.initialBoard;delete draft.refillPrefixes;delete draft.freeSwapCells;delete draft.portals;delete draft.solution;
+ assert(history.remember(draft,'Before resize'));
+ draft.width=10;saveDraft(storage,draft);
+ const reloaded=createDraftHistory(storage);assert.equal(reloaded.entries().length,2);
+ const restored=reloaded.restore(1,draft);assert.deepEqual(restored,original);saveDraft(storage,restored);
+ assert.deepEqual(loadDraft(storage),original);
+ assert.deepEqual(createDraftHistory(storage).entries()[1].draft,draft);
+ assert.equal(map.get(official),'{"test-1@1":3}');
+ for(let i=0;i<20;i++)history.remember({...draft,seed:i},'Before seed change');
+ assert.equal(history.entries().length,8);
+});
+test('recovery remains session-local if storage is blocked and cancellation leaves current draft intact',()=>{
+ const storage={getItem(){throw Error('denied')},setItem(){throw Error('denied')}};
+ const history=createDraftHistory(storage),draft=defaultDraft();
+ assert.equal(history.remember(draft,'Before resize'),false);
+ const current={...draft,seed:12};
+ assert.equal(history.restore(0,current,()=>false),null);
+ assert.deepEqual(history.entries()[0].draft,draft);
+ assert.deepEqual(history.restore(0,current,()=>true),draft);
+ assert.deepEqual(history.entries()[0].draft,current);
 });

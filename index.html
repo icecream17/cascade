@@ -275,6 +275,9 @@
 .creator-collection input[type=number]{max-width:75px}
 .creator-refill{display:flex;gap:5px;align-items:center;margin:5px 0;flex-wrap:wrap}
 .creator-refill b{min-width:76px;font-size:13px}
+.creator-recovery{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:end}
+.creator-recovery label{min-width:0;flex:1 1 200px;display:grid!important}
+.creator-recovery select{min-width:0;max-width:100%;width:100%;padding:8px;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--edge);border-radius:5px}
 #creator-status{font-weight:650;color:var(--error)}
 #creator-status[data-ok=true]{color:var(--success)}
 .creator-card{align-items:center}
@@ -332,7 +335,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     <fieldset><legend>Opening</legend>
       <label>Title <input id="creator-title" maxlength="100"></label>
       <div class="creator-fields"><label>Columns <input type="number" id="creator-width" min="3" max="12"></label><label>Rows <input type="number" id="creator-height" min="3" max="12"></label><label>Seed <input type="number" id="creator-seed" min="0" max="4294967295"></label></div>
-      <p class="sub">Changing dimensions clears terrain and custom board/refills. Changing seed restores the generated opening.</p>
+      <p class="sub">Resizing resets terrain and opening data; a recovery copy is kept. Changing the seed keeps a painted opening and refill prefixes. Use Restore seeded opening to regenerate it.</p>
       <div id="creator-palette"></div>
       <button id="creator-regenerate" type="button">Restore seeded opening</button>
     </fieldset>
@@ -357,6 +360,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
   <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
+  <div class="creator-recovery"><label>Previous drafts <select id="creator-history" aria-label="Recovery history"></select></label><button id="creator-restore" type="button">Restore selected draft</button></div>
+  <p class="sub">Up to eight recent backups are kept locally before major changes.</p>
   <p id="creator-key" class="sub"></p>
   <p id="creator-status" role="status"></p>
   <details class="creator-panel"><summary>Import / export level JSON</summary>
@@ -1911,9 +1916,48 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
 
   // src/creator.js
   var KEY = "cascade:creator:v1";
+  var HISTORY_KEY = "cascade:creator-history:v1";
+  var MAX_HISTORY = 8;
   var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "portals", "wishwell", "frostedRefills", "refillPrefixes"];
   var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...advancedKeys];
   var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
+  function plausibleDraft(raw) {
+    return raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.shapes) && Array.isArray(raw.targets) && raw.medals && Number.isInteger(raw.width) && raw.width >= 3 && raw.width <= 12 && Number.isInteger(raw.height) && raw.height >= 3 && raw.height <= 12;
+  }
+  function createDraftHistory(storage2) {
+    let records = [];
+    try {
+      const saved = JSON.parse(storage2?.getItem(HISTORY_KEY) ?? "[]");
+      if (Array.isArray(saved)) records = saved.filter((row) => typeof row?.reason === "string" && plausibleDraft(row.draft)).slice(0, MAX_HISTORY);
+    } catch {
+    }
+    function write(next) {
+      try {
+        if (!storage2) return false;
+        storage2.setItem(HISTORY_KEY, JSON.stringify(next));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return {
+      entries: () => copy(records),
+      remember(draft, reason) {
+        const snap = copy(draft), next = [{ reason, draft: snap }, ...records.filter((row) => JSON.stringify(row.draft) !== JSON.stringify(snap))].slice(0, MAX_HISTORY);
+        const durable = write(next);
+        records = next;
+        return durable;
+      },
+      restore(index, current, onStorageFailure = () => true) {
+        if (!Number.isInteger(index) || !records[index]) return null;
+        const restored = copy(records[index].draft), next = copy(records);
+        next[index] = { reason: "Before restore", draft: copy(current) };
+        if (!write(next) && !onStorageFailure()) return null;
+        records = next;
+        return restored;
+      }
+    };
+  }
   var defaultDraft = () => ({ id: "custom-draft", title: "My puzzle", revision: 1, width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES], targets: [{ cell: 0, hits: 1 }, { cell: 24, hits: 1 }], medals: { gold: 12, silver: 20, bronze: 40 } });
   function normalizeDraft(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Expected a level object.");
@@ -1943,7 +1987,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
   function loadDraft(storage2) {
     try {
       const raw = JSON.parse(storage2?.getItem(KEY));
-      if (raw && typeof raw === "object" && Array.isArray(raw.shapes) && Array.isArray(raw.targets) && raw.medals && Number.isInteger(raw.width) && raw.width >= 3 && raw.width <= 12 && Number.isInteger(raw.height) && raw.height >= 3 && raw.height <= 12) return { ...defaultDraft(), ...raw, id: "custom-draft", revision: 1 };
+      if (plausibleDraft(raw)) return { ...defaultDraft(), ...raw, id: "custom-draft", revision: 1 };
     } catch {
     }
     return defaultDraft();
@@ -1964,6 +2008,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
   var toggle = (a, i) => a.includes(i) ? a.filter((x) => x !== i) : [...a, i];
   function createEditor(storage2, onPlay, onBack) {
     let draft = loadDraft(storage2), brush = "layer", board = [];
+    const history = createDraftHistory(storage2);
     const form = $("creator-form"), advanced = $("creator-advanced"), json = $("creator-json");
     let pendingCargo = null, pendingPortal = null;
     const status = (text, ok = false) => {
@@ -1976,6 +2021,20 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     function changed() {
       delete draft.solution;
       persist();
+    }
+    function protectDraft(reason) {
+      return history.remember(draft, reason) || confirm("Backup could not be saved across reloads. Continue anyway?");
+    }
+    function renderHistory() {
+      const select = $("creator-history"), records = history.entries();
+      select.replaceChildren();
+      if (!records.length) select.append(el("option", "No previous drafts"));
+      records.forEach((row, i) => {
+        const opt = el("option", row.reason + " \xB7 " + (row.draft.title || "Draft") + " \xB7 " + row.draft.width + "\xD7" + row.draft.height);
+        opt.value = String(i);
+        select.append(opt);
+      });
+      select.disabled = $("creator-restore").disabled = !records.length;
     }
     function previewGame() {
       return createGame({ id: "preview", title: "Preview", revision: 1, width: draft.width, height: draft.height, seed: draft.seed, shapes: draft.shapes, targets: [{ cell: 0, hits: 1 }], medals: { gold: 1, silver: 2, bronze: 3 }, squareBlocks: draft.squareBlocks ?? false, waterline: draft.waterline, refillPrefixes: draft.refillPrefixes }, { allowDraft: true });
@@ -2098,6 +2157,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       $("creator-key").textContent = draft.solution ? "Saved key: " + draft.solution.length + " moves" : "No solution key yet";
       renderBrush();
       renderBoard();
+      renderHistory();
     }
     form.addEventListener("change", (e) => {
       const t = e.target;
@@ -2109,18 +2169,25 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           render();
           return;
         }
+        if (next === draft[key]) return;
         if (key === "width" || key === "height") {
-          if (next !== draft[key]) {
-            draft.targets = [];
-            for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline"]) delete draft[field];
-            pendingCargo = pendingPortal = null;
+          if (!confirm("Changing dimensions resets the opening, terrain and refill prefixes. Keep the previous draft in recovery history and continue?") || !protectDraft("Before resize")) {
+            render();
+            return;
           }
+          draft.targets = [];
+          for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline"]) delete draft[field];
+          pendingCargo = pendingPortal = null;
         }
-        if (key === "seed") delete draft.initialBoard;
+        if (key === "seed" && !protectDraft("Before seed change")) {
+          render();
+          return;
+        }
         draft[key] = next;
         if (key === "title") persist();
         else changed();
         render();
+        if (key === "seed" && draft.initialBoard) status("Seed changed; painted opening kept.", true);
         return;
       }
       if (["gold", "silver", "bronze"].includes(key)) {
@@ -2136,9 +2203,22 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           render();
           return;
         }
+        if (JSON.stringify(shapes) === JSON.stringify(draft.shapes)) return;
+        const incompatibleBoard = draft.initialBoard?.some((shape) => !shapes.includes(shape));
+        const incompatiblePrefixes = draft.refillPrefixes?.some((prefix) => prefix.some((shape) => !shapes.includes(shape)));
+        const removedCollections = draft.collections?.some((g) => !shapes.includes(g.shape));
+        const removedBlockRule = draft.squareBlocks && !shapes.includes("square");
+        if ((incompatibleBoard || incompatiblePrefixes || removedCollections || removedBlockRule) && !confirm("This palette removes shapes used in the draft. Incompatible opening, refills or collection goals will be cleared. Continue with a recovery backup?")) {
+          render();
+          return;
+        }
+        if (!protectDraft("Before palette change")) {
+          render();
+          return;
+        }
         draft.shapes = shapes;
-        delete draft.initialBoard;
-        delete draft.refillPrefixes;
+        if (incompatibleBoard) delete draft.initialBoard;
+        if (incompatiblePrefixes) delete draft.refillPrefixes;
         draft.collections = (draft.collections ?? []).filter((g) => shapes.includes(g.shape));
         if (!shapes.includes("square")) delete draft.squareBlocks;
         brush = "layer";
@@ -2228,23 +2308,41 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       $("creator-board").querySelector('[data-creator-cell="' + i + '"]')?.focus({ preventScroll: true });
     });
     $("creator-regenerate").onclick = () => {
+      if (!draft.initialBoard) {
+        status("Already using the seeded opening.", true);
+        return;
+      }
+      if (!confirm("Replace the painted opening with a generated one? A recovery backup will be saved.") || !protectDraft("Before restoring seeded opening")) return;
       delete draft.initialBoard;
       changed();
       render();
       status("Restored the seeded opening.", true);
     };
     $("creator-new").onclick = () => {
-      if (!confirm("Replace the current local draft? Export it first if you want to keep it.")) return;
+      if (!confirm("Replace the current local draft? A recovery backup will be saved.") || !protectDraft("Before new draft")) return;
       draft = defaultDraft();
       pendingCargo = pendingPortal = null;
+      brush = "layer";
       persist();
       render();
       status("New draft.", true);
+    };
+    $("creator-restore").onclick = () => {
+      const previous = history.restore(Number($("creator-history").value), draft, () => confirm("Backup could not be saved across reloads. Restore anyway?"));
+      if (previous) {
+        draft = previous;
+        pendingCargo = pendingPortal = null;
+        brush = "layer";
+        persist();
+        render();
+        status("Previous draft restored.", true);
+      }
     };
     $("creator-apply").onclick = () => {
       try {
         const obj = JSON.parse(advanced.value);
         if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((k) => !advancedKeys.includes(k))) throw Error("Use only the listed advanced fields.");
+        if (!protectDraft("Before advanced rules")) return;
         for (const key of advancedKeys) delete draft[key];
         Object.assign(draft, obj);
         pendingPortal = null;
@@ -2280,8 +2378,10 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     $("creator-import").onclick = () => {
       try {
         const normalized = normalizeDraft(JSON.parse(json.value));
+        if (!confirm("Replace the current draft with this import? A recovery backup will be saved.") || !protectDraft("Before import")) return;
         draft = normalized;
         pendingCargo = pendingPortal = null;
+        brush = "layer";
         persist();
         render();
         status("Imported into local draft.", true);
