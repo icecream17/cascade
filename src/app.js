@@ -525,7 +525,7 @@ function renderSpecialRules(config) {
   if (config.frostedRefills?.length)
     addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and '+(config.warmCells?.length?'remove their frost too.':'clear them too.'));
   if (config.warmCells?.length)
-    addRule('warm','Warmth','A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared.');
+    addRule('warm','Warmth','A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.');
   if (config.delivery)
     addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.');
   if (config.protectedCells?.length)

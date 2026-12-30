@@ -288,5 +288,49 @@
         16
       ]
     ]
+  },
+  {
+    "id": "test-25",
+    "revision": 1,
+    "title": "level 25",
+    "width": 4,
+    "height": 4,
+    "seed": 1174,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "star"
+    ],
+    "targets": [],
+    "delivery": {
+      "start": 2,
+      "destination": 14
+    },
+    "frostedCells": [
+      2
+    ],
+    "warmCells": [
+      10
+    ],
+    "medals": {
+      "gold": 3,
+      "silver": 6,
+      "bronze": 10
+    },
+    "solution": [
+      [
+        2,
+        6
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        1,
+        5
+      ]
+    ]
   }
 ]

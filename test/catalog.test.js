@@ -31,3 +31,20 @@ test('earlier versions retain separate saved medals',()=>{
   assert.equal(progress.best(current),4);
   assert.equal(progress.best(old),4);
 });
+
+
+test('level 25 revision retains its original playable puzzle and separate best',()=>{
+  const old=ARCHIVE.find(l=>l.id==='test-25'&&l.revision===1);
+  const current=LEVELS.find(l=>l.id==='test-25');
+  assert.equal(old.title,'level 25 (v1)');
+  assert.equal(current.revision,2);
+  assert.equal(selectionKey(old),'test-25@1');
+  assert.equal(selectionKey(current),'test-25');
+  let saved=JSON.stringify({'test-25@1':3});
+  const progress=createProgress({getItem:()=>saved,setItem:(_,v)=>{saved=v;}},ALL_LEVELS);
+  assert.equal(progress.best(old),3);
+  assert.equal(progress.best(current),null);
+  assert(progress.record(current,4));
+  assert.equal(progress.best(old),3);
+  assert.equal(progress.best(current),4);
+});

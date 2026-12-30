@@ -1485,7 +1485,7 @@ test('level 24 melts surface frost and raises two distinct frozen water refills'
 
 
 test('warm tile thaws the physical cargo only after a complete valid move',()=>{
-  const level=fixture('test-25',1),game=createGame(level);
+  const level=retired('test-25',1),game=createGame(level);
   const initial=game.start(),first=game.step(initial,...level.solution[0]);
   assert.deepEqual(initial.frostedCells,[2]);
   assert.deepEqual(first.state.frostedCells,[6]);
@@ -1511,4 +1511,46 @@ test('warm tile thaws the physical cargo only after a complete valid move',()=>{
   for(const warmCells of [[10,10],[-1],[16],[1.5],null])assert.throws(()=>validateLevel({...level,warmCells}),/Invalid warm cells/);
   // Initially sitting on a warm tile does not mutate a seeded starting board.
   assert.deepEqual(createGame({...level,warmCells:[level.delivery.start]}).start().frostedCells,[2]);
+});
+
+
+test('revised level 25 requires landing at the sun instead of merely travelling across it',()=>{
+  const level=fixture('test-25',2),game=createGame(level),initial=game.start();
+  assert.equal(initial.delivery.cell,6);
+  const bait=game.step(initial,10,11);
+  assert.equal(bait.waveCount,1);
+  assert.deepEqual([...bait.waves[0].hits],[10,14,18]);
+  // A three-position fall crosses the warm cell, but never settles there.
+  assert.equal(bait.state.delivery.cell,18);
+  assert.deepEqual(bait.state.frostedCells,[18]);
+  assert(!bait.waves.some(w=>w.kind==='thaw'));
+  assert(!failed(bait.state));
+  const opening=game.legalSwaps(initial).map(move=>game.step(initial,...move));
+  assert.equal(opening.length,6);
+  assert(opening.every(r=>!failed(r.state)&&r.state.frostedCells.length===1));
+  const r=search(level,5,{keepWins:100});
+  assert.deepEqual(r.counts.map(c=>c.winning),[0,0,0,3,18]);
+  for(const path of r.wins.filter(p=>p.length===4)){
+    const prepare=game.step(initial,...path[0]);
+    assert.equal(prepare.state.delivery.cell,6);
+    assert(!path[1].includes(6),'the thaw must result from a fall, not a cargo swap');
+    const land=game.step(prepare.state,...path[1]);
+    const thaw=land.waves.at(-1);
+    assert.equal(thaw.kind,'thaw');
+    assert.deepEqual(thaw.thawed,[10]);
+    assert.equal(thaw.before.delivery.cell,10);
+    assert.deepEqual(thaw.before.frostedCells,[10]);
+    assert.deepEqual(thaw.after.frostedCells,[]);
+    assert.equal(thaw.after.delivery.cell,10);
+    assert.deepEqual(thaw.after.board,thaw.before.board);
+    assert.deepEqual(thaw.after.used,thaw.before.used);
+  }
+  let s=initial;
+  for(const [index,move] of level.solution.entries()){
+    const r=game.step(s,...move);s=r.state;
+    assert.equal(r.waveCount,1,'single clear wave at move '+(index+1));
+    assert.equal(s.delivery.cell,[6,10,11,15][index]);
+  }
+  assert(solved(s));
+  assert.equal(search({...level,warmCells:[]},5).wins.length,0);
 });
