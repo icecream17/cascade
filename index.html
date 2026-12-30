@@ -216,6 +216,16 @@
 .level-card[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
 .level-card:hover{border-color:var(--selection)}
 @media(max-width:480px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#level-catalog{padding:12px}}
+
+/* A linked portal's role is distinguishable by text, shape and color. */
+:root{--portal-in:#6b359c;--portal-in-tile:#e8daf8;--portal-out:#126a6c;--portal-out-tile:#cfe9e9}
+@media(prefers-color-scheme:dark){:root{--portal-in:#d3abff;--portal-in-tile:#443158;--portal-out:#81e6df;--portal-out-tile:#263f48}}
+.cell.portal-entry:not(.frosted):not(.destination){background:var(--portal-in-tile);border-color:var(--portal-in)}
+.cell.portal-exit:not(.frosted):not(.destination){background:var(--portal-out-tile);border-color:var(--portal-out)}
+.portal-badge{position:absolute;right:2px;bottom:2px;min-width:19px;padding:2px 3px;border-radius:8px;font-size:9px;font-weight:850;line-height:1;color:var(--surface);pointer-events:none;z-index:2}
+.portal-entry .portal-badge{background:var(--portal-in)}
+.portal-exit .portal-badge{background:var(--portal-out)}
+.rule-row[data-rule="portal"] .rule-icon{border:2px solid var(--portal-in);border-radius:50%;color:var(--portal-in);background:var(--portal-in-tile);font-size:16px}
 </style>
 </head>
 <body>
@@ -315,7 +325,7 @@
     };
   }
   function validateLevel(level2) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
@@ -346,6 +356,9 @@
     }
     if (delivery !== void 0 && (!delivery || typeof delivery !== "object" || !integer(delivery.start) || !integer(delivery.destination) || [delivery.start, delivery.destination].some((cell) => cell < 0 || cell >= width * height) || delivery.start === delivery.destination)) {
       throw new Error("Invalid delivery goal: " + id);
+    }
+    if (portal !== void 0 && (!portal || !integer(portal.entry) || !integer(portal.exit) || portal.entry === portal.exit || [portal.entry, portal.exit].some((cell) => cell < 0 || cell >= width * height))) {
+      throw new Error("Invalid portal pair: " + id);
     }
     if (wishwell !== void 0 && (!wishwell || typeof wishwell !== "object" || !integer(wishwell.cell) || wishwell.cell < 0 || wishwell.cell >= width * height || !Array.isArray(wishwell.wishes) || !wishwell.wishes.length || wishwell.wishes.some((w) => !w || !shapes.includes(w.shape) || !integer(w.count) || w.count < 1) || new Set(wishwell.wishes.map((w) => w.shape)).size !== wishwell.wishes.length)) {
       throw new Error("Invalid wishwell: " + id);
@@ -395,7 +408,15 @@
     return hits;
   }
   var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && !state2.frostedCells?.length && !state2.pendingFrost && (!state2.wellRemaining || state2.wellRemaining.every((n) => n === 0));
-  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null;
+  var cargoCannotRise = (level2) => !hasWater(level2) && !level2.track?.length && !level2.freeSwapCells?.length && !level2.portal;
+  function cargoPassedGoal(level2, cargo) {
+    return cargo?.cell != null && cargoCannotRise(level2) && Math.floor(cargo.cell / level2.width) > Math.floor(cargo.destination / level2.width);
+  }
+  function markSettledCargo(level2, state2) {
+    if (cargoPassedGoal(level2, state2.delivery)) state2.delivery.pastGoal = true;
+    return state2;
+  }
+  var failed = (state2) => state2.collectionRemaining.some((count) => count < 0) || (state2.breachedCells?.length ?? 0) > 0 || state2.delivery?.cell === null || state2.delivery?.pastGoal === true;
   function medalFor(level2, moves) {
     if (!Number.isSafeInteger(moves) || moves < 1) return null;
     for (const medal of ["gold", "silver", "bronze"]) {
@@ -419,7 +440,7 @@
   }
   function createGame(level2) {
     validateLevel(level2);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [] } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal } = level2;
     const pads = new Set(freeSwapCells);
     const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
     const trackDest2 = new Map(trackSteps.map(({ from, to }) => [from, to]));
@@ -453,7 +474,7 @@
     function start() {
       const remaining = Array(width * height).fill(0);
       for (const { cell, hits } of targets) remaining[cell] = hits;
-      return snapshot({
+      return markSettledCargo(level2, snapshot({
         board,
         used: Array(sourceCount(level2)).fill(0),
         remaining,
@@ -464,7 +485,7 @@
         frost: hasFrost2 ? new Set(frostedCells) : void 0,
         pendingFrost: frostedRefills.length ? frostedRefills.length : void 0,
         wellRemaining: wishwell ? wishwell.wishes.map((w) => w.count) : void 0
-      });
+      }));
     }
     const terminal = (state2) => solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze;
     function candidateSwap(state2, i, j, frost) {
@@ -517,7 +538,8 @@
       let impactWave = false;
       let advanceTrack = trackSteps.length > 0;
       let intakePending = Boolean(wishwell), wellWave = false;
-      while (hits.size || advanceTrack || intakePending) {
+      let checkPortal = Boolean(portal), portalTriggered = false;
+      while (hits.size || advanceTrack || checkPortal || intakePending) {
         if (!hits.size && advanceTrack) {
           advanceTrack = false;
           const before2 = recordWaves ? capture() : null;
@@ -536,11 +558,33 @@
           hits = matched(level2, b);
           continue;
         }
+        if (!hits.size && checkPortal) {
+          checkPortal = false;
+          if (portalTriggered) {
+            const { entry, exit } = portal;
+            const before2 = recordWaves ? capture() : null;
+            const other = (cell) => cell === entry ? exit : cell === exit ? entry : cell;
+            [b[entry], b[exit]] = [b[exit], b[entry]];
+            if (cargo) cargo.cell = other(cargo.cell);
+            if (frost) frost = new Set([...frost].map(other));
+            if (recordWaves) waves.push({
+              kind: "portal",
+              before: before2,
+              after: capture(),
+              hits: /* @__PURE__ */ new Set(),
+              targetHits: /* @__PURE__ */ new Set(),
+              shifts: [{ from: entry, to: exit }, { from: exit, to: entry }]
+            });
+            hits = matched(level2, b);
+          }
+          continue;
+        }
         if (!hits.size) {
           intakePending = false;
           wellWave = true;
           hits = /* @__PURE__ */ new Set([wishwell.cell]);
         }
+        if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
         if (++waveCount > 1e3) throw new Error("Cascade exceeded 1000 waves");
         const before = recordWaves ? capture() : null;
         const targetHits = recordWaves ? /* @__PURE__ */ new Set() : null;
@@ -618,7 +662,7 @@
           thawed
         });
       }
-      return { state: capture(), waves, waveCount, ...swapState ? { swapState } : {} };
+      return { state: markSettledCargo(level2, capture()), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
       if (terminal(state2)) return [];
@@ -995,6 +1039,22 @@
       warmCells: [10],
       medals: { gold: 4, silver: 7, bronze: 12 },
       solution: [[8, 9], [10, 14], [10, 11], [14, 18]]
+    },
+    {
+      // Chapter 3 opener: clear the entrance to exchange its settled
+      // occupant with a distant exit, lifting the cargo toward the flag.
+      id: "test-26",
+      revision: 1,
+      title: "level 26",
+      width: 4,
+      height: 5,
+      seed: 97,
+      shapes: [...CLASSIC_SHAPES],
+      targets: [],
+      delivery: { start: 13, destination: 6 },
+      portal: { entry: 17, exit: 3 },
+      medals: { gold: 4, silver: 7, bronze: 12 },
+      solution: [[6, 10], [14, 18], [9, 13], [6, 7]]
     }
   ];
 
@@ -1371,6 +1431,7 @@
     if (config.track?.length) tags.push("Track");
     if (config.freeSwapCells?.length) tags.push("Swap pad");
     if (config.wishwell) tags.push("Wishwell");
+    if (config.portal) tags.push("Portals");
     if (config.waterline !== void 0) tags.push("Water");
     return tags;
   }
@@ -1461,6 +1522,14 @@
         } else if (kind === "track") {
           const x = rects[from].left - rect.left, y = rects[from].top - rect.top;
           frames = [{ transform: translate(x, y) }, { transform: translate(0, 0) }];
+        } else if (kind === "portal") {
+          const x = rects[from].left - rect.left, y = rects[from].top - rect.top;
+          frames = [
+            { transform: translate(x, y) + " scale(1)", opacity: 1 },
+            { transform: translate(x, y) + " scale(.12)", opacity: 0, offset: 0.46 },
+            { transform: "scale(.12)", opacity: 0, offset: 0.54 },
+            { transform: "scale(1)", opacity: 1 }
+          ];
         } else if (kind === "well") {
           frames = [
             { transform: "scale(1) rotate(0deg)", opacity: 1 },
@@ -1711,6 +1780,13 @@
         badge.setAttribute("aria-hidden", "true");
         button.append(badge);
       }
+      if (level.portal && (level.portal.entry === i || level.portal.exit === i)) {
+        const entry = level.portal.entry === i;
+        button.classList.add("portal", entry ? "portal-entry" : "portal-exit");
+        const badge = element("span", "portal-badge", entry ? "IN" : "OUT");
+        badge.setAttribute("aria-hidden", "true");
+        button.append(badge);
+      }
       if (level.wishwell?.cell === i) {
         button.classList.add("wishwell");
         const ring = element("span", "well-ring"), badge = element("span", "well-badge", "\u2727");
@@ -1802,7 +1878,7 @@
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + (level.portal?.entry === i ? ", portal entrance: clearing it activates the pair" : level.portal?.exit === i ? ", portal exit" : "") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -1837,9 +1913,9 @@
     } else $("frost-status").textContent = "";
     $("delivery-status").hidden = !view.delivery;
     if (view.delivery) {
-      const { cell, destination } = view.delivery;
-      $("delivery-status").textContent = "Cargo: " + (cell === null ? "lost" : cell === destination ? "at flag" : "en route");
-      $("delivery-status").dataset.state = cell === null ? "lost" : cell === destination ? "arrived" : "moving";
+      const { cell, destination, pastGoal } = view.delivery;
+      $("delivery-status").textContent = "Cargo: " + (cell === null ? "lost" : pastGoal ? "past flag" : cell === destination ? "at flag" : "en route");
+      $("delivery-status").dataset.state = cell === null || pastGoal ? "lost" : cell === destination ? "arrived" : "moving";
     } else {
       $("delivery-status").textContent = "";
       delete $("delivery-status").dataset.state;
@@ -1957,7 +2033,7 @@
       hidden: tracks.map(({ to }) => to)
     }, replayMode);
   }
-  async function animateTrack(wave, token, replayMode) {
+  async function animateTransport(wave, token, replayMode) {
     if (!replayUsesMotion()) {
       const wait = replayMode ? () => replayWait(token, REPLAY_PHASE) : async () => {
         await delay(280);
@@ -1969,8 +2045,8 @@
     }
     draw(wave.after);
     return replayMotion(token, {
-      kind: "track",
-      duration: 480,
+      kind: wave.kind,
+      duration: wave.kind === "portal" ? 640 : 480,
       entries: wave.shifts.map((shift) => ({ ...shift, ...pieceAt(wave.before, shift.from) })),
       hidden: wave.shifts.map(({ to }) => to)
     }, replayMode);
@@ -1994,10 +2070,10 @@
         if (replayMode && !replayUsesMotion() && !await replayWait(token, REPLAY_PHASE)) return false;
         continue;
       }
-      if (wave.kind === "track") {
-        say(prefix + "Track advances one space.");
+      if (wave.kind === "track" || wave.kind === "portal") {
+        say(prefix + (wave.kind === "portal" ? "Portal opens: marked tiles exchange pieces." : "Track advances one space."));
         draw(wave.before);
-        if (!await animateTrack(wave, token, replayMode)) return false;
+        if (!await animateTransport(wave, token, replayMode)) return false;
         continue;
       }
       cascade++;
@@ -2046,7 +2122,7 @@
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : kind === "portal" ? "\u21C4" : "2";
       }
       const copy = element("div");
       copy.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -2068,7 +2144,7 @@
     if (config.warmCells?.length)
       addRule("warm", "Warmth", "A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.");
     if (config.delivery)
-      addRule("delivery", "Cargo", "The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.");
+      addRule("delivery", "Cargo", "The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles." + (cargoCannotRise(config) ? " Falling below the flag row ends the attempt; the cargo cannot climb." : ""));
     if (config.protectedCells?.length)
       addRule("protection", "Protected tiles", "Never clear a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.");
     if (config.shapes.includes("trapezoid"))
@@ -2077,6 +2153,8 @@
       addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
     if (config.track?.length)
       addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move" + (config.delivery ? "; cargo rides along." : "."));
+    if (config.portal)
+      addRule("portal", "Linked portals", "Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear.");
     if (config.freeSwapCells?.length)
       addRule("swap-pad", "Swap pad", "Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.");
     if (config.wishwell)
@@ -2183,6 +2261,7 @@
       const over = (level.collections ?? []).filter((_, i2) => state.collectionRemaining[i2] < 0).map((goal) => goal.shape + "s");
       const reasons = [];
       if (state.delivery?.cell === null) reasons.push("The cargo was cleared");
+      if (state.delivery?.pastGoal) reasons.push("The cargo fell below the flag and cannot climb back up");
       if (state.breachedCells?.length) reasons.push("A protected tile was cleared");
       if (over.length) reasons.push("Too many " + over.join(" and "));
       say(reasons.join(". ") + ". Reset to try again.");

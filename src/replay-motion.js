@@ -52,6 +52,14 @@ export function playReplayBatch({board,cells,width,entries,hidden = [],cue = [],
       } else if (kind === 'track') {
         const x = rects[from].left-rect.left, y = rects[from].top-rect.top;
         frames = [{transform:translate(x,y)},{transform:translate(0,0)}];
+      } else if (kind === 'portal') {
+        // Shrink into the source gate, disappear, and emerge at the other.
+        // The long displacement occurs while invisible, not as a diagonal fall.
+        const x=rects[from].left-rect.left,y=rects[from].top-rect.top;
+        frames=[{transform:translate(x,y)+' scale(1)',opacity:1},
+          {transform:translate(x,y)+' scale(.12)',opacity:0,offset:.46},
+          {transform:'scale(.12)',opacity:0,offset:.54},
+          {transform:'scale(1)',opacity:1}];
       } else if (kind === 'well') {
         // Swirl down into the aperture rather than bursting like a match.
         frames = [{transform:'scale(1) rotate(0deg)',opacity:1},

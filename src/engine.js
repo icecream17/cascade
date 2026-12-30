@@ -18,7 +18,7 @@ function rng(seed) {
 }
 
 export function validateLevel(level) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -79,6 +79,11 @@ export function validateLevel(level) {
       [delivery.start,delivery.destination].some(cell => cell < 0 || cell >= width * height) ||
       delivery.start === delivery.destination)) {
     throw new Error('Invalid delivery goal: ' + id);
+  }
+  // One pair of distinct stationary portal endpoints. Entry is a clear trigger.
+  if (portal !== undefined && (!portal || !integer(portal.entry) || !integer(portal.exit) ||
+      portal.entry === portal.exit || [portal.entry,portal.exit].some(cell=>cell<0||cell>=width*height))) {
+    throw new Error('Invalid portal pair: ' + id);
   }
   // A wishwell is a stationary intake with its own at-least menu.
   if (wishwell !== undefined && (!wishwell || typeof wishwell !== 'object' ||
@@ -149,9 +154,26 @@ export function matched({width,height,squareBlocks = false}, board) {
 }
 
 export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination) && !(state.frostedCells?.length) && !(state.pendingFrost) && (!state.wellRemaining || state.wellRemaining.every(n=>n===0));
+// Review this sufficient (not necessary) impossibility test whenever a new
+// movement rule is added. In dry match-required play, a surviving cargo
+// cannot finish higher: an upward swap must match one of its endpoints;
+// if it matches the cargo it dies, otherwise the displaced piece immediately
+// below it clears and gravity brings it back down. Ordinary cascades, heavy
+// impacts, warmth and well clears cannot lift it. Water, tracks, swap pads
+// and portals can break that invariant, so conservatively exempt those levels.
+export const cargoCannotRise = level => !hasWater(level) && !level.track?.length &&
+  !level.freeSwapCells?.length && !level.portal;
+function cargoPassedGoal(level,cargo){
+  return cargo?.cell != null && cargoCannotRise(level) &&
+    Math.floor(cargo.cell/level.width) > Math.floor(cargo.destination/level.width);
+}
+function markSettledCargo(level,state){
+  if(cargoPassedGoal(level,state.delivery))state.delivery.pastGoal=true;
+  return state;
+}
 // Exact goals keep decrementing below zero; this is irrecoverable.
 // At-least goals always stop at zero, so old puzzle behavior is unchanged.
-export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null;
+export const failed = state => state.collectionRemaining.some(count => count < 0) || (state.breachedCells?.length ?? 0) > 0 || state.delivery?.cell === null || state.delivery?.pastGoal === true;
 export const hitsLeft = state => state.remaining.reduce((sum, hits) => sum + hits, 0);
 export function medalFor(level, moves) {
   if (!Number.isSafeInteger(moves) || moves < 1) return null;
@@ -175,7 +197,7 @@ function snapshot({board,used,remaining,collectionRemaining,moves,breachedCells,
 // never silently reroll, and never consume randomness merely by previewing it.
 export function createGame(level) {
   validateLevel(level);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = []} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal} = level;
   const pads = new Set(freeSwapCells);
   const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
   const trackDest = new Map(trackSteps.map(({from,to})=>[from,to]));
@@ -211,7 +233,7 @@ export function createGame(level) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return snapshot({
+    return markSettledCargo(level,snapshot({
       board,used:Array(sourceCount(level)).fill(0),remaining,
       collectionRemaining:collections.map(goal=>goal.count),moves:0,
       breachedCells:protectedCells.length?new Set():undefined,
@@ -219,7 +241,7 @@ export function createGame(level) {
       frost:hasFrost?new Set(frostedCells):undefined,
       pendingFrost:frostedRefills.length?frostedRefills.length:undefined,
       wellRemaining:wishwell?wishwell.wishes.map(w=>w.count):undefined,
-    });
+    }));
   }
   const terminal = state => solved(state) || failed(state) || state.moves >= level.medals.bronze;
   // The exact same legality test serves the player, solver and authoring
@@ -271,7 +293,8 @@ export function createGame(level) {
     let impactWave = false;
     let advanceTrack = trackSteps.length > 0;
     let intakePending = Boolean(wishwell), wellWave = false;
-    while (hits.size || advanceTrack || intakePending) {
+    let checkPortal = Boolean(portal), portalTriggered = false;
+    while (hits.size || advanceTrack || checkPortal || intakePending) {
       if (!hits.size && advanceTrack) {
         // Advance exactly once, only after all swap-triggered cascades settle.
         // A track transports physical pieces simultaneously, not positional
@@ -287,6 +310,24 @@ export function createGame(level) {
         hits = matched(level,b);
         continue;
       }
+      // Clearing the entrance, not simply swapping onto it, arms one
+      // exchange after the ordinary cascades and track have settled.
+      // Both physical identities move; traffic cannot recursively re-arm it.
+      if (!hits.size && checkPortal) {
+        checkPortal = false;
+        if (portalTriggered) {
+          const {entry,exit}=portal;
+          const before=recordWaves?capture():null;
+          const other=cell=>cell===entry?exit:cell===exit?entry:cell;
+          [b[entry],b[exit]]=[b[exit],b[entry]];
+          if(cargo)cargo.cell=other(cargo.cell);
+          if(frost)frost=new Set([...frost].map(other));
+          if(recordWaves)waves.push({kind:'portal',before,after:capture(),
+            hits:new Set(),targetHits:new Set(),shifts:[{from:entry,to:exit},{from:exit,to:entry}]});
+          hits=matched(level,b);
+        }
+        continue;
+      }
       // The well swallows precisely one settled occupant per valid move.
       // Track movement and any matches it causes finish first. Refills or
       // subsequent matches after intake cannot trigger a second intake.
@@ -296,6 +337,7 @@ export function createGame(level) {
         hits = new Set([wishwell.cell]);
       }
       // A safety error is preferable to silently changing a published seed.
+      if (checkPortal && hits.has(portal.entry)) portalTriggered = true;
       if (++waveCount > 1000) throw new Error('Cascade exceeded 1000 waves');
       const before = recordWaves ? capture() : null;
       const targetHits = recordWaves ? new Set() : null;
@@ -375,7 +417,7 @@ export function createGame(level) {
       if (recordWaves) waves.push({kind:'thaw',before,after:capture(),
         hits:new Set(),targetHits:new Set(),thawed});
     }
-    return {state:capture(),waves,waveCount,...(swapState ? {swapState} : {})};
+    return {state:markSettledCargo(level,capture()),waves,waveCount,...(swapState ? {swapState} : {})};
   }
   function legalSwaps(state) {
     if(terminal(state))return [];

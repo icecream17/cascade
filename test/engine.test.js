@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {LEVELS} from '../src/levels.js';
-import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed} from '../src/engine.js';
+import {createGame,validateLevel,matched,solved,failed,medalFor,adjacent,targetHit,CLASSIC_SHAPES,frostExposed,cargoCannotRise} from '../src/engine.js';
 import {search} from '../tools/solve.js';
 
 // Earlier public revisions are also playable in the separate archive.
@@ -57,8 +57,9 @@ function play(level, path) {
           assert.equal(wave.before.pendingFrost,wave.after.pendingFrost);
           continue;
         }
-        if (wave.kind === 'track') {
-          const rotation=new Map(level.track.map((cell,i)=>[cell,level.track[(i+1)%level.track.length]]));
+        if (wave.kind === 'track' || wave.kind === 'portal') {
+          const rotation=wave.kind==='track'? new Map(level.track.map((cell,i)=>[cell,level.track[(i+1)%level.track.length]])) :
+            new Map([[level.portal.entry,level.portal.exit],[level.portal.exit,level.portal.entry]]);
           coat=new Set([...coat].map(cell=>rotation.get(cell)??cell));
           assert.deepEqual(new Set(wave.after.frostedCells),coat);
           assert.equal(wave.before.pendingFrost,wave.after.pendingFrost);
@@ -98,7 +99,9 @@ function play(level, path) {
       for (const wave of result.waves) {
         assert.equal(wave.before.delivery.cell,tracked);
         if(tracked!==null){
-          if (wave.kind === 'track') {
+          if (wave.kind === 'portal') {
+            tracked=tracked===level.portal.entry?level.portal.exit:tracked===level.portal.exit?level.portal.entry:tracked;
+          } else if (wave.kind === 'track') {
             const index=level.track.indexOf(tracked);
             if(index>=0)tracked=level.track[(index+1)%level.track.length];
           } else if(wave.hits.has(tracked)) tracked=null;
@@ -726,7 +729,7 @@ test('retired level 11 frost intro has a three-move minimum and eight gold route
 
 test('revised level 9 requires staging before moving the cargo; no lucky opening clears',()=>{
   const result=search(nineR2,4);
-  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[16,0],[68,0],[283,4]]);
+  assert.deepEqual(result.counts.map(c=>[c.nonwinning,c.winning]),[[4,0],[16,0],[66,0],[258,4]]);
   assert(result.wins.every(path=>JSON.stringify(path.slice(0,2))==='[[13,14],[15,16]]'));
   const game=createGame(nineR2),initial=game.start();
   const first=game.step(initial,...nineR2.solution[0]);
@@ -1089,12 +1092,17 @@ test('moving track is an opt-in closed orthogonal loop and moves only on a legal
     assert.throws(()=>validateLevel({...level,track}),/Invalid track loop/);
   }
   const game=createGame(level),plain=createGame(off),initial=game.start();
-  assert.deepEqual(initial,plain.start());
+  const plainStart=plain.start();
+  assert(plainStart.delivery.pastGoal&&failed(plainStart),'without a track the uphill destination is impossible');
+  delete plainStart.delivery.pastGoal;
+  assert.deepEqual(initial,plainStart);
   // No refill consumed and no board advance when an invalid move is attempted.
   assert.equal(game.step(initial,0,1),null);
   assert.deepEqual(game.start(),initial);
   for(let c=0;c<5;c++)for(let i=0;i<250;i++)assert.equal(game.refillAt(c,i),plain.refillAt(c,i));
-  assert.deepEqual(game.legalSwaps(initial),plain.legalSwaps(initial));
+  assert.deepEqual(plain.legalSwaps(plain.start()),[]);
+  const downhill={...off,delivery:{...off.delivery,destination:19}},downGame=createGame(downhill);
+  assert.deepEqual(game.legalSwaps(initial),downGame.legalSwaps(downGame.start()));
 });
 
 test('a track advances once after ordinary cascades, preserves physical identities and makes new matches',()=>{
@@ -1524,10 +1532,14 @@ test('revised level 25 requires landing at the sun instead of merely travelling 
   assert.equal(bait.state.delivery.cell,18);
   assert.deepEqual(bait.state.frostedCells,[18]);
   assert(!bait.waves.some(w=>w.kind==='thaw'));
-  assert(!failed(bait.state));
+  assert(failed(bait.state));
+  assert(bait.state.delivery.pastGoal);
+  assert.deepEqual(game.legalSwaps(bait.state),[]);
+  assert.equal(game.step(bait.state,0,1),null);
   const opening=game.legalSwaps(initial).map(move=>game.step(initial,...move));
   assert.equal(opening.length,6);
-  assert(opening.every(r=>!failed(r.state)&&r.state.frostedCells.length===1));
+  assert(opening.every(r=>r.state.delivery.cell!==null&&r.state.frostedCells.length===1));
+  assert.equal(opening.filter(r=>r.state.delivery.pastGoal).length,1);
   const r=search(level,5,{keepWins:100});
   assert.deepEqual(r.counts.map(c=>c.winning),[0,0,0,3,18]);
   for(const path of r.wins.filter(p=>p.length===4)){
@@ -1553,4 +1565,97 @@ test('revised level 25 requires landing at the sun instead of merely travelling 
   }
   assert(solved(s));
   assert.equal(search({...level,warmCells:[]},5).wins.length,0);
+});
+
+
+test('a surviving matched upward cargo swap falls back; free pads can really lift it',()=>{
+  const level={...one,width:3,height:3,seed:1,targets:[],delivery:{start:7,destination:6},
+    solution:[[0,1],[0,1],[0,1]]};
+  const game=createGame(level);
+  let state={...game.start(),board:['square','triangle','star','square','circle','star','circle','square','circle']};
+  assert.equal(matched(level,state.board).size,0);
+  const upward=game.step(state,4,7);
+  assert(upward&&!failed(upward.state));
+  assert.equal(upward.waves[0].before.delivery.cell,4);
+  assert(upward.waves[0].hits.has(7));
+  assert.equal(upward.waves[0].after.delivery.cell,7);
+  assert.equal(upward.state.delivery.cell,7);
+  // Reaching another column on the same flag row is still possible.
+  assert(!upward.state.delivery.pastGoal);
+  const pad={...level,delivery:{start:7,destination:4},freeSwapCells:[4]},padGame=createGame(pad);
+  state={...padGame.start(),board:['square','triangle','star','square','circle','star','triangle','square','circle']};
+  assert(!failed(state));
+  const carried=padGame.step(state,4,7);
+  assert.equal(carried.waveCount,0);
+  assert(solved(carried.state));
+  assert.equal(carried.state.delivery.cell,4);
+  assert(failed(createGame({...pad,freeSwapCells:[]}).start()));
+  assert(cargoCannotRise(level));
+  assert(!cargoCannotRise(pad));
+  for(const mechanics of [{waterline:1},{track:[0,1,4,3]},{portal:{entry:7,exit:4}}]){
+    const lift={...level,delivery:{start:7,destination:4},...mechanics};
+    assert(!cargoCannotRise(lift));
+    assert(!failed(createGame(lift).start()),'do not preclude uphill delivery with '+Object.keys(mechanics));
+  }
+});
+
+test('water can lift cargo to an uphill flag by gravity',()=>{
+  const level={...one,width:3,height:4,seed:1,targets:[],delivery:{start:6,destination:3},waterline:1,
+    solution:[[0,1],[0,1],[0,1]]};
+  const game=createGame(level);
+  const state={...game.start(),board:['star','triangle','star','circle','square','circle','square','circle','triangle','triangle','star','square']};
+  assert(!failed(state));assert.equal(matched(level,state.board).size,0);
+  // The match just above the cargo is in water, so it floats into the
+  // vacated flag cell without itself participating in the manual swap.
+  const result=game.step(state,4,7);
+  assert.deepEqual([...result.waves[0].hits],[3,4,5]);
+  assert.equal(result.waves[0].before.delivery.cell,6);
+  assert.equal(result.state.delivery.cell,3);
+  assert(solved(result.state));
+});
+
+test('level 26 portal exchanges physical identities after a clear, not just a swap or reset',()=>{
+  const level=fixture('test-26',1),game=createGame(level),initial=game.start();
+  assert.deepEqual(level.portal,{entry:17,exit:3});
+  assert(!failed(initial));assert(failed(createGame({...level,portal:undefined}).start()));
+  assert.equal(game.step(initial,0,0),null);
+  const first=game.step(initial,...level.solution[0]);
+  assert(!first.waves.some(w=>w.kind==='portal'));
+  const second=game.step(first.state,...level.solution[1]),warp=second.waves.find(w=>w.kind==='portal');
+  assert(warp);
+  assert(second.waves[0].hits.has(level.portal.entry));
+  assert.equal(matched(level,warp.before.board).size,0);
+  assert.deepEqual(warp.shifts,[{from:17,to:3},{from:3,to:17}]);
+  assert.equal(warp.before.delivery.cell,17);
+  assert.equal(warp.after.delivery.cell,3);
+  assert.equal(warp.before.board[17],warp.after.board[3]);
+  assert.equal(warp.before.board[3],warp.after.board[17]);
+  assert.deepEqual(warp.before.used,warp.after.used);
+  assert.deepEqual(warp.before.remaining,warp.after.remaining);
+  assert(!warp.hits.size&&!warp.targetHits.size);
+  const result=search(level,5,{keepWins:1000});
+  assert.deepEqual(result.counts.slice(0,4).map(c=>c.winning),[0,0,0,3]);
+  assert(solved(play(level,level.solution)));
+  for(const portal of [null,{}, {entry:17,exit:17},{entry:-1,exit:3},{entry:17,exit:20}]){
+    assert.throws(()=>validateLevel({...level,portal}),/Invalid portal pair/);
+  }
+  // A physical frost coating follows the exchange even when two shapes
+  // happen to have identical names. No extra refills, hits or thaw.
+  const frosted={...level,frostedCells:[13]},coldGame=createGame(frosted);
+  const prepared=coldGame.step(coldGame.start(),...level.solution[0]);
+  const carried=coldGame.step(prepared.state,...level.solution[1]);
+  const coldWarp=carried.waves.find(w=>w.kind==='portal');
+  assert(coldWarp.before.frostedCells.includes(17));
+  assert(coldWarp.after.frostedCells.includes(3));
+  assert.deepEqual(coldWarp.before.used,coldWarp.after.used);
+  // At most one exchange per turn even if the resulting cascade also hits the entry.
+  let alternate=initial,turn;
+  for(const move of [[0,1],[6,10],[6,10],[12,13]]){
+    turn=game.step(alternate,...move);alternate=turn.state;
+  }
+  const index=turn.waves.findIndex(w=>w.kind==='portal');
+  assert(index>0);
+  assert(turn.waves.slice(index+1).some(w=>w.hits.has(level.portal.entry)));
+  assert.equal(turn.waves.filter(w=>w.kind==='portal').length,1);
+  assert.equal(matched(level,alternate.board).size,0);
 });

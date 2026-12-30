@@ -25,9 +25,9 @@ for (const level of LEVELS) test(level.id+' replay trajectories preserve actual 
         assert.deepEqual(after.frostedCells,before.frostedCells.filter(cell=>!wave.thawed.includes(cell)));
         continue;
       }
-      if(wave.kind==='track'){
+      if(wave.kind==='track'||wave.kind==='portal'){
         const map=new Map(wave.shifts.map(({from,to})=>[to,from]));
-        assert.equal(map.size,level.track.length);
+        assert.equal(map.size,wave.kind==='track'?level.track.length:2);
         for(let to=0;to<before.board.length;to++){
           const from=map.get(to)??to;
           assert.equal(after.board[to],before.board[from]);

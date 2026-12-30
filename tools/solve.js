@@ -20,7 +20,7 @@ export function search(level, depth, {game = createGame(level), keepWins = 30, m
           if (wins.length < keepWins) wins.push(route);
         } else if (failed(result.state)) {
           if (result.state.breachedCells?.length) breached++;
-          else if (result.state.delivery?.cell === null) cargoLost++;
+          else if (result.state.delivery?.cell === null || result.state.delivery?.pastGoal) cargoLost++;
           else overshot++;
         } else {
           next.push({state:result.state,path:route});

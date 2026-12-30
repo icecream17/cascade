@@ -209,3 +209,13 @@
 .level-card[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
 .level-card:hover{border-color:var(--selection)}
 @media(max-width:480px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#level-catalog{padding:12px}}
+
+/* A linked portal's role is distinguishable by text, shape and color. */
+:root{--portal-in:#6b359c;--portal-in-tile:#e8daf8;--portal-out:#126a6c;--portal-out-tile:#cfe9e9}
+@media(prefers-color-scheme:dark){:root{--portal-in:#d3abff;--portal-in-tile:#443158;--portal-out:#81e6df;--portal-out-tile:#263f48}}
+.cell.portal-entry:not(.frosted):not(.destination){background:var(--portal-in-tile);border-color:var(--portal-in)}
+.cell.portal-exit:not(.frosted):not(.destination){background:var(--portal-out-tile);border-color:var(--portal-out)}
+.portal-badge{position:absolute;right:2px;bottom:2px;min-width:19px;padding:2px 3px;border-radius:8px;font-size:9px;font-weight:850;line-height:1;color:var(--surface);pointer-events:none;z-index:2}
+.portal-entry .portal-badge{background:var(--portal-in)}
+.portal-exit .portal-badge{background:var(--portal-out)}
+.rule-row[data-rule="portal"] .rule-icon{border:2px solid var(--portal-in);border-radius:50%;color:var(--portal-in);background:var(--portal-in-tile);font-size:16px}
