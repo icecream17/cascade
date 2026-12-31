@@ -64,6 +64,7 @@ export function mechanicTags(config) {
   if(config.collections?.length)tags.push(config.collections.some(g=>g.mode==='exact')?'Exact counts':'Collection');
   if(config.protectedCells?.length)tags.push('Protection');
   if(config.delivery)tags.push('Cargo');
+  if(config.pattern?.length)tags.push('Pattern');
   if(config.frostedCells?.length||config.frostedRefills?.length)tags.push('Frost');
   if(config.warmCells?.length)tags.push('Warmth');
   if(config.shapes.includes('heart'))tags.push('Hearts');

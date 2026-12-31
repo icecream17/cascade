@@ -19,7 +19,7 @@
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="play-area">
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="pattern-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
   <p id="top-queue-caption" class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
@@ -78,7 +78,7 @@
     </fieldset>
   </div>
   <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
-    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
     <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>

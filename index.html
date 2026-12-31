@@ -182,7 +182,7 @@
   .motion-piece .shape{transition:none}
   .motion-cargo::before{content:"";position:absolute;width:90%;aspect-ratio:1;border:2px solid var(--ink);border-radius:50%}
   .motion-frost{background:var(--frost-fill);border:2px solid var(--frost-edge)}
-  .motion-hidden .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
+  .motion-hidden > .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
   .motion-hidden.frosted{background:var(--tile)}
   .motion-hidden.frosted.underwater{background:var(--water)}
   .motion-hidden.frosted:not(.destination){border:1px solid var(--edge)}
@@ -329,6 +329,15 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
 #game-screen[data-replay=true] .shape{transition-duration:var(--replay-transition,120ms)}
 @media(prefers-reduced-motion:reduce){#game-screen .shape{transition:none}}
 @media(max-width:350px){.catalog-header-actions{gap:5px}.catalog-unlocked{font-size:11px}.chapter-overview{padding:10px}.chapter-levels{gap:5px}}
+
+  /* A small stationary target glyph is not part of the falling piece. */
+  .cell.pattern-cell {outline:2px dashed var(--selection);outline-offset:-3px}
+  .cell.pattern-cell.pattern-correct {outline:2px solid var(--success);outline-offset:-3px}
+  .pattern-badge {position:absolute;right:2px;bottom:2px;width:15px;height:15px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--selection);border-radius:3px;z-index:4;pointer-events:none}
+  .pattern-badge .shape {width:11px;opacity:1!important;transform:none!important;filter:none!important}
+  .pattern-correct .pattern-badge {border-color:var(--success)}
+  .cell.pattern-cell[aria-pressed=true],.cell.pattern-cell.replay-swap {outline:3px solid var(--selection);outline-offset:-1px}
+  .rule-row[data-rule="pattern"] .rule-icon {border:2px dashed var(--selection);border-radius:3px;color:var(--selection)}
 </style>
 </head>
 <body>
@@ -343,7 +352,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
   </header>
   <div class="play-area">
-  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
+  <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="pattern-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
   <p id="top-queue-caption" class="sub queue-caption">Refills ↓ Next shape nearest the board (9 shown).</p>
   <div class="queues" id="queues" aria-label="Upcoming shapes flowing down into the board"></div>
   <div class="board" id="board" aria-label="Puzzle board"></div>
@@ -402,7 +411,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     </fieldset>
   </div>
   <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
-    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
     <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
@@ -484,7 +493,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   }
   var portalPairs = (level2) => level2.portals ?? (level2.portal ? [level2.portal] : []);
   function validateLevel(level2, { allowDraft = false } = {}) {
-    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level2;
+    const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, pattern = [], requireFrostClear = true, medals, solution } = level2;
     const integer = Number.isSafeInteger;
     if (typeof id !== "string" || !id || typeof title !== "string" || !title || !integer(revision) || revision < 1 || !integer(width) || !integer(height) || width < 3 || height < 3 || !integer(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(shapes) || shapes.length < 3 || new Set(shapes).size !== shapes.length || shapes.some((shape) => !SHAPES.includes(shape)) || typeof squareBlocks !== "boolean" || squareBlocks && !shapes.includes("square")) {
       throw new Error("Invalid level geometry, seed or palette: " + id);
@@ -527,7 +536,14 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     if (wishwell !== void 0 && (!wishwell || typeof wishwell !== "object" || !integer(wishwell.cell) || wishwell.cell < 0 || wishwell.cell >= width * height || !Array.isArray(wishwell.wishes) || !wishwell.wishes.length || wishwell.wishes.some((w) => !w || !shapes.includes(w.shape) || !integer(w.count) || w.count < 1) || new Set(wishwell.wishes.map((w) => w.shape)).size !== wishwell.wishes.length)) {
       throw new Error("Invalid wishwell: " + id);
     }
-    if (!Array.isArray(collections) || !targets.length && !collections.length && !delivery && !wishwell && !frostedCells.length && !frostedRefills.length || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
+    if (!Array.isArray(pattern) || new Set(pattern.map((g) => g?.cell)).size !== pattern.length || pattern.some((g) => !g || !integer(g.cell) || g.cell < 0 || g.cell >= width * height || !shapes.includes(g.shape))) {
+      throw new Error("Invalid pattern goal: " + id);
+    }
+    const partial = Array(width * height);
+    for (const { cell, shape } of pattern) partial[cell] = shape;
+    if (matched(level2, partial).size) throw new Error("Pattern would match and disappear: " + id);
+    if (typeof requireFrostClear !== "boolean") throw new Error("Invalid frost goal: " + id);
+    if (!Array.isArray(collections) || !targets.length && !collections.length && !delivery && !wishwell && !pattern.length && !(requireFrostClear && (frostedCells.length || frostedRefills.length)) || new Set(collections.map((goal) => goal.shape)).size !== collections.length || collections.some(({ shape, count, mode = "at-least" }) => !shapes.includes(shape) || !integer(count) || count < 1 || !["at-least", "exact"].includes(mode))) {
       throw new Error("Invalid level collection goals: " + id);
     }
     if (!medals || !["gold", "silver", "bronze"].every((medal) => integer(medals[medal])) || !(0 < medals.gold && medals.gold < medals.silver && medals.silver < medals.bronze) || !(allowDraft && solution === void 0) && (!Array.isArray(solution) || solution.length !== medals.gold || solution.some((pair) => !Array.isArray(pair) || pair.length !== 2 || !adjacent(level2, ...pair)))) {
@@ -573,7 +589,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     }
     return hits;
   }
-  var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && !state2.frostedCells?.length && !state2.pendingFrost && (!state2.wellRemaining || state2.wellRemaining.every((n) => n === 0));
+  var solved = (state2) => !failed(state2) && state2.remaining.every((hits) => hits === 0) && state2.collectionRemaining.every((count) => count === 0) && (!state2.delivery || state2.delivery.cell === state2.delivery.destination) && (state2.frostOptional || !state2.frostedCells?.length && !state2.pendingFrost) && !state2.patternRemaining && state2.patternSettled !== false && (!state2.wellRemaining || state2.wellRemaining.every((n) => n === 0));
   var cargoCannotRise = (level2) => !hasWater(level2) && !level2.track?.length && !level2.freeSwapCells?.length && !portalPairs(level2).length;
   function cargoPassedGoal(level2, cargo) {
     return cargo?.cell != null && cargoCannotRise(level2) && Math.floor(cargo.cell / level2.width) > Math.floor(cargo.destination / level2.width);
@@ -615,6 +631,12 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     validateLevel(level2, options);
     const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal } = level2;
     const pads = new Set(freeSwapCells);
+    const pattern = level2.pattern ?? [];
+    const goalSnapshot = (state2, settled) => ({
+      ...state2,
+      ...pattern.length ? { patternRemaining: pattern.filter(({ cell, shape }) => state2.board[cell] !== shape).length, patternSettled: settled } : {},
+      ...level2.requireFrostClear === false ? { frostOptional: true } : {}
+    });
     const trackSteps = track.map((from, i) => ({ from, to: track[(i + 1) % track.length] }));
     const trackDest2 = new Map(trackSteps.map(({ from, to }) => [from, to]));
     const wishIndex = new Map((wishwell?.wishes ?? []).map(({ shape }, i) => [shape, i]));
@@ -649,7 +671,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     function start() {
       const remaining = Array(width * height).fill(0);
       for (const { cell, hits } of targets) remaining[cell] = hits;
-      return markSettledFailure(level2, snapshot({
+      return markSettledFailure(level2, goalSnapshot(snapshot({
         board,
         used: Array(sourceCount(level2)).fill(0),
         remaining,
@@ -660,7 +682,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         frost: hasFrost2 ? new Set(frostedCells) : void 0,
         pendingFrost: frostedRefills.length ? frostedRefills.length : void 0,
         wellRemaining: wishwell ? wishwell.wishes.map((w) => w.count) : void 0
-      }));
+      }), true));
     }
     const terminal = (state2) => solved(state2) || failed(state2) || state2.moves >= level2.medals.bronze;
     function candidateSwap(state2, i, j, frost) {
@@ -695,7 +717,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         else if (cargo.cell === j) cargo.cell = i;
       }
       const moves = state2.moves + 1, waves = [];
-      const capture = () => snapshot({
+      const capture = (settled = false) => goalSnapshot(snapshot({
         board: b,
         used,
         remaining,
@@ -706,7 +728,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         frost,
         pendingFrost,
         wellRemaining
-      });
+      }), settled);
       const swapState = recordWaves && !hits.size ? capture() : void 0;
       let waveCount = 0, previewState, previewLength;
       let impactSources;
@@ -861,7 +883,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
           thawed
         });
       }
-      return { state: markSettledFailure(level2, capture()), waves, waveCount, ...swapState ? { swapState } : {} };
+      return { state: markSettledFailure(level2, capture(true)), waves, waveCount, ...swapState ? { swapState } : {} };
     }
     function legalSwaps(state2) {
       if (terminal(state2)) return [];
@@ -1250,6 +1272,55 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       portal: { entry: 17, exit: 3 },
       medals: { gold: 4, silver: 7, bronze: 12 },
       solution: [[6, 10], [14, 18], [9, 13], [6, 7]]
+    },
+    {
+      // Build rather than destroy: the corner badges describe one final
+      // pattern. A correct piece may need to leave its position temporarily.
+      id: "test-27",
+      revision: 1,
+      title: "level 27",
+      width: 6,
+      height: 7,
+      seed: 1,
+      shapes: ["circle", "square", "triangle", "star", "heart", "trapezoid"],
+      targets: [],
+      pattern: [26, 27, 28, 32, 33, 34, 38, 39, 40].map((cell, i) => ({ cell, shape: i % 2 ? "star" : "circle" })),
+      freeSwapCells: [26, 28, 33, 38, 40, 21],
+      medals: { gold: 8, silver: 12, bronze: 18 },
+      solution: [[31, 37], [20, 21], [26, 27], [26, 32], [21, 27], [22, 28], [28, 34], [22, 28]]
+    },
+    {
+      // A narrow bare passage limits access to lower layers. Most of the
+      // surrounding frozen terrain is not an objective.
+      id: "test-28",
+      revision: 1,
+      title: "level 28",
+      width: 6,
+      height: 7,
+      seed: 209,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      targets: [{ cell: 40, hits: 2 }],
+      frostedCells: [0, 1, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 33, 34, 35, 36, 37, 39, 40, 41],
+      requireFrostClear: false,
+      medals: { gold: 6, silver: 9, bronze: 13 },
+      solution: [[26, 32], [31, 37], [25, 26], [38, 39], [39, 40], [38, 39]]
+    },
+    {
+      // Prepare the lower lane before the cargo comes around the upper loop.
+      // The chosen key creates a three-row final drop; other arrivals may work.
+      id: "test-29",
+      revision: 1,
+      title: "level 29",
+      width: 6,
+      height: 7,
+      seed: 20,
+      shapes: ["circle", "square", "triangle", "star", "heart"],
+      track: [6, 12, 13, 14, 15, 16, 17, 11, 10, 9, 8, 7],
+      delivery: { start: 9, destination: 34 },
+      targets: [18, 39, 31, 24].map((cell) => ({ cell, hits: 2 })),
+      protectedCells: [40, 15, 5, 11, 17, 23],
+      medals: { gold: 7, silver: 9, bronze: 12 },
+      solution: [[25, 31], [20, 26], [30, 31], [28, 29], [36, 37], [39, 40], [21, 27]]
     }
   ];
 
@@ -1964,6 +2035,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     if (config.collections?.length) tags.push(config.collections.some((g) => g.mode === "exact") ? "Exact counts" : "Collection");
     if (config.protectedCells?.length) tags.push("Protection");
     if (config.delivery) tags.push("Cargo");
+    if (config.pattern?.length) tags.push("Pattern");
     if (config.frostedCells?.length || config.frostedRefills?.length) tags.push("Frost");
     if (config.warmCells?.length) tags.push("Warmth");
     if (config.shapes.includes("heart")) tags.push("Hearts");
@@ -1981,7 +2053,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   var KEY = "cascade:creator:v1";
   var HISTORY_KEY = "cascade:creator-history:v1";
   var MAX_HISTORY = 8;
-  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "portals", "wishwell", "frostedRefills", "refillPrefixes"];
+  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "portals", "wishwell", "frostedRefills", "refillPrefixes", "pattern", "requireFrostClear"];
   var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...advancedKeys];
   var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
   function plausibleDraft(raw) {
@@ -2120,6 +2192,14 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
           piece.dataset.kind = shape;
           cell.append(piece);
           const target = draft.targets?.find((x) => x.cell === i), marks = [];
+          const goal = draft.pattern?.find((g) => g.cell === i);
+          if (goal) {
+            cell.classList.add("pattern-cell");
+            const badge = el("span", void 0, "pattern-badge"), icon = el("span", void 0, "shape");
+            icon.dataset.kind = goal.shape;
+            badge.append(icon);
+            cell.append(badge);
+          }
           if (target) {
             cell.classList.add("target");
             if (target.mode === "nearby") cell.classList.add("nearby");
@@ -2148,7 +2228,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
           if (draft.waterline !== void 0 && Math.floor(i / draft.width) >= draft.waterline) cell.classList.add("underwater");
           const marker = el("small", marks.join(" "), "creator-mark");
           cell.append(marker);
-          cell.setAttribute("aria-label", "Row " + (Math.floor(i / draft.width) + 1) + ", column " + (i % draft.width + 1) + ", " + shape + ", " + marks.join(" "));
+          cell.setAttribute("aria-label", "Row " + (Math.floor(i / draft.width) + 1) + ", column " + (i % draft.width + 1) + ", " + shape + ", " + marks.join(" ") + (goal ? ", goal " + goal.shape : ""));
           root.append(cell);
         });
         for (let n = 0; n < sourceCount(draft); n++) {
@@ -2239,7 +2319,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
             return;
           }
           draft.targets = [];
-          for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline"]) delete draft[field];
+          for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline", "pattern"]) delete draft[field];
           pendingCargo = pendingPortal = null;
         }
         if (key === "seed" && !protectDraft("Before seed change")) {
@@ -2269,7 +2349,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         if (JSON.stringify(shapes) === JSON.stringify(draft.shapes)) return;
         const incompatibleBoard = draft.initialBoard?.some((shape) => !shapes.includes(shape));
         const incompatiblePrefixes = draft.refillPrefixes?.some((prefix) => prefix.some((shape) => !shapes.includes(shape)));
-        const removedCollections = draft.collections?.some((g) => !shapes.includes(g.shape));
+        const removedCollections = draft.collections?.some((g) => !shapes.includes(g.shape)) || draft.pattern?.some((g) => !shapes.includes(g.shape));
         const removedBlockRule = draft.squareBlocks && !shapes.includes("square");
         if ((incompatibleBoard || incompatiblePrefixes || removedCollections || removedBlockRule) && !confirm("This palette removes shapes used in the draft. Incompatible opening, refills or collection goals will be cleared. Continue with a recovery backup?")) {
           render();
@@ -2283,6 +2363,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         if (incompatibleBoard) delete draft.initialBoard;
         if (incompatiblePrefixes) delete draft.refillPrefixes;
         draft.collections = (draft.collections ?? []).filter((g) => shapes.includes(g.shape));
+        if (draft.pattern) draft.pattern = draft.pattern.filter((g) => shapes.includes(g.shape));
         if (!shapes.includes("square")) delete draft.squareBlocks;
         brush = "layer";
         changed();
@@ -2322,6 +2403,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
         draft.targets.push({ cell: i, hits, mode });
       } else if (brush === "erase") {
+        if (draft.pattern) draft.pattern = draft.pattern.filter((g) => g.cell !== i);
         draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
         for (const k of ["protectedCells", "frostedCells", "warmCells", "freeSwapCells"]) draft[k] = (draft[k] ?? []).filter((v) => v !== i);
         if (draft.delivery && [draft.delivery.start, draft.delivery.destination].includes(i)) delete draft.delivery;
@@ -3001,12 +3083,22 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         flag.setAttribute("aria-hidden", "true");
         button.append(flag);
       }
+      const goal = level.pattern?.find((g) => g.cell === i);
+      const patternBadge = goal ? element("span", "pattern-badge") : null;
+      if (patternBadge) {
+        button.classList.add("pattern-cell");
+        const desired = element("span", "shape");
+        desired.dataset.kind = goal.shape;
+        patternBadge.setAttribute("aria-hidden", "true");
+        patternBadge.append(desired);
+        button.append(patternBadge);
+      }
       const frostBadge = hasFrost(level) ? element("span", "frost-badge") : null;
       if (frostBadge) {
         frostBadge.setAttribute("aria-hidden", "true");
         button.append(frostBadge);
       }
-      return { button, shape, count, frostBadge };
+      return { button, shape, count, frostBadge, goal };
     });
     $2("board").replaceChildren(...cells.map((cell) => cell.button));
     upcoming = [];
@@ -3043,7 +3135,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
     const layered = level.targets.some((target) => target.hits > 1);
     const frost = view.frostedCells ? new Set(view.frostedCells) : void 0;
-    cells.forEach(({ button, shape, count, frostBadge }, i) => {
+    cells.forEach(({ button, shape, count, frostBadge, goal }, i) => {
       const remaining = view.remaining[i];
       const nearby = remaining > 0 && targetByCell.get(i)?.mode === "nearby";
       const protectedCell = protectedSet.has(i);
@@ -3057,6 +3149,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         frostBadge.textContent = trapped ? "\u2745\xD7" : "\u2745";
       }
       shape.dataset.kind = view.board[i];
+      button.classList.toggle("pattern-correct", Boolean(goal && view.board[i] === goal.shape));
       count.hidden = remaining === 0 && !protectedCell;
       count.textContent = protectedCell ? breached ? "!" : "\u25C6" : nearby ? remaining > 1 ? String(remaining) + "+" : "+" : layered && remaining ? String(remaining) : "";
       button.classList.toggle("target", remaining > 0);
@@ -3074,7 +3167,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       button.classList.toggle("impact-hit", impactSources.size > 0 && hits.has(i));
       const replaySwap = replay?.pair?.includes(i) ?? false;
       button.classList.toggle("replay-swap", replaySwap);
-      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + portalPairs(level).map((pair, n) => pair.entry === i ? ", portal " + (n + 1) + " entrance: clearing it activates the pair" : pair.exit === i ? ", portal " + (n + 1) + " exit" : "").join("") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
+      button.setAttribute("aria-label", "Row " + (Math.floor(i / level.width) + 1) + ", column " + (i % level.width + 1) + ": " + view.board[i] + (remaining ? ", " + remaining + " " + (nearby ? remaining === 1 ? "bubble" : "bubbles" : remaining === 1 ? "layer" : "layers") + " left" : "") + (protectedCell ? breached ? ", protection broken" : ", protected tile" : "") + (trackDest.has(i) ? ", track moves " + trackDirection(i, trackDest.get(i))[1] : "") + (freeSwapSet.has(i) ? ", swap pad: match not required" : "") + portalPairs(level).map((pair, n) => pair.entry === i ? ", portal " + (n + 1) + " entrance: clearing it activates the pair" : pair.exit === i ? ", portal " + (n + 1) + " exit" : "").join("") + (level.wishwell?.cell === i ? ", Wishwell: eats one piece per move" : "") + (level.warmCells?.includes(i) ? ", warm tile: thaws a piece resting here after a move" : "") + (hasWater(level) ? isUnderwater(level, i) ? ", underwater: floats up" : ", air: falls down" : "") + (goal ? ", pattern goal: " + goal.shape + (goal.shape === view.board[i] ? ", correct" : ", incorrect") : "") + (cargo ? ", cargo piece" : "") + (destination ? ", delivery destination" : "") + (replaySwap ? ", solution swap" : "") + (frosted ? trapped ? ", frost: trapped" : ", frost: exposed" : ""));
       button.setAttribute("aria-pressed", String(i === selected));
       button.setAttribute("aria-disabled", String(busy || ended));
     });
@@ -3101,8 +3194,10 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       $2(id).hidden = !total;
       $2(id).textContent = label + ": " + (total - left) + "/" + total;
     }
-    $2("frost-status").hidden = !view.frostedCells;
-    if (view.frostedCells) {
+    $2("pattern-status").hidden = view.patternRemaining === void 0;
+    if (view.patternRemaining !== void 0) $2("pattern-status").textContent = "Pattern: " + (level.pattern.length - view.patternRemaining) + "/" + level.pattern.length;
+    $2("frost-status").hidden = !view.frostedCells || view.frostOptional;
+    if (view.frostedCells && !view.frostOptional) {
       const total = (level.frostedCells?.length ?? 0) + (level.frostedRefills?.length ?? 0);
       const pending = view.pendingFrost ?? 0;
       $2("frost-status").textContent = "Frost: " + (total - view.frostedCells.length - pending) + "/" + total + (level.frostedRefills?.length ? " \xB7 " + pending + " queued" : "");
@@ -3346,7 +3441,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         icon.classList.add("shape");
         icon.dataset.kind = kind;
       } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : kind === "portal" ? "\u21C4" : "2";
+        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : kind === "portal" ? "\u21C4" : kind === "pattern" ? "\u25A7" : "2";
       }
       const copy2 = element("div");
       copy2.append(element("strong", null, label + ": "), document.createTextNode(description));
@@ -3364,7 +3459,9 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     if (hasFrost(config))
       addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.");
     if (config.frostedRefills?.length)
-      addRule("frost", "Frozen refills", "\u2745 marked refills enter already coated. Bring them onto the board and " + (config.warmCells?.length ? "remove their frost too." : "clear them too."));
+      addRule("frost", "Frozen refills", "\u2745 marked refills enter already coated." + (config.requireFrostClear === false ? " They may stay frozen." : " Bring them onto the board and " + (config.warmCells?.length ? "remove their frost too." : "clear them too.")));
+    if (config.pattern?.length)
+      addRule("pattern", "Pattern", "Arrange the actual shapes to match the small corner symbols. Green borders mark correct tiles. All must be correct together after the move settles.");
     if (config.warmCells?.length)
       addRule("warm", "Warmth", "A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.");
     if (config.delivery)
@@ -3412,7 +3509,9 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     const layers = level.targets.some((t) => t.mode !== "nearby");
     const bubbles = level.targets.some((t) => t.mode === "nearby");
     if (layers || bubbles) instructions.push((layers && bubbles ? "Clear all layers and pop all bubbles." : layers ? "Clear all marked layers." : "Pop all marked bubbles.") + " Marks stay in place.");
-    if (hasFrost(level)) instructions.push(level.warmCells?.length ? "Remove every frost coating" + (level.delivery ? " without losing the cargo." : ".") : level.frostedRefills?.length ? "Clear every frost-coated piece, including those in the refill queues." : "Clear every frost-coated piece.");
+    if (hasFrost(level) && level.requireFrostClear === false) instructions.push("Frost need not be removed.");
+    if (hasFrost(level) && level.requireFrostClear !== false) instructions.push(level.warmCells?.length ? "Remove every frost coating" + (level.delivery ? " without losing the cargo." : ".") : level.frostedRefills?.length ? "Clear every frost-coated piece, including those in the refill queues." : "Clear every frost-coated piece.");
+    if (level.pattern?.length) instructions.push("Complete the marked pattern.");
     if (level.delivery) instructions.push("Bring the ringed cargo piece to the green flag.");
     if (level.wishwell) instructions.push("Fulfill the Wishwell\u2019s wishes by feeding it the listed shapes, in any order.");
     if (protectedSet.size) instructions.push("Keep every protected tile intact.");

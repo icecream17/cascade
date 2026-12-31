@@ -28,7 +28,7 @@ function evaluateImmediate(level,state,[i,j]) {
     progress += Math.min(remaining,count) / 3;
   }
   // Frost travels with swapped pieces; its removal is immediately visible.
-  if (state.frostedCells) {
+  if (state.frostedCells && !state.frostOptional) {
     const frost = new Set(state.frostedCells.map(cell => cell === i ? j : cell === j ? i : cell));
     progress += [...hits].filter(cell => frost.has(cell)).length / 3;
   }
@@ -55,6 +55,11 @@ function evaluateImmediate(level,state,[i,j]) {
     const index=wishes.findIndex(w=>w.shape===shape);
     if(index>=0&&state.wellRemaining[index]>0)progress++;
   }
+  if(level.pattern?.length) {
+    // Predict survivor landings, never assume an unknown refill is correct.
+    const plan=settlingTracks(level,hits);
+    progress+=level.pattern.reduce((sum,g)=>sum+(board[plan.find(p=>p.to===g.cell).from]===g.shape?1:0)-(state.board[g.cell]===g.shape?1:0),0);
+  }
   return {unsafe,progress};
 }
 
@@ -63,7 +68,8 @@ function evaluateSettled(level,state,move,game) {
   if (failed(next)) return {unsafe:true,progress:0,next};
   let progress=state.remaining.reduce((sum,n,i)=>sum+n-next.remaining[i],0);
   progress+=state.collectionRemaining.reduce((sum,n,i)=>sum+(n-next.collectionRemaining[i])/3,0);
-  if(state.frostedCells)progress+=(state.frostedCells.length+(state.pendingFrost??0)-next.frostedCells.length-(next.pendingFrost??0))/3;
+  if(state.frostedCells && !state.frostOptional)progress+=(state.frostedCells.length+(state.pendingFrost??0)-next.frostedCells.length-(next.pendingFrost??0))/3;
+  if(state.patternRemaining!==undefined)progress+=state.patternRemaining-next.patternRemaining;
   if(state.wellRemaining)progress+=state.wellRemaining.reduce((sum,n,i)=>sum+n-next.wellRemaining[i],0);
   if(state.delivery){
     const {destination}=state.delivery;

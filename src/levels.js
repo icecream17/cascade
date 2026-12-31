@@ -240,4 +240,41 @@ export const LEVELS = [
     medals: {gold:4,silver:7,bronze:12},
     solution: [[6,10],[14,18],[9,13],[6,7]],
   },
+  {
+    // Build rather than destroy: the corner badges describe one final
+    // pattern. A correct piece may need to leave its position temporarily.
+    id: 'test-27', revision: 1, title: 'level 27',
+    width: 6, height: 7, seed: 1,
+    shapes: ['circle','square','triangle','star','heart','trapezoid'],
+    targets: [],
+    pattern: [26,27,28,32,33,34,38,39,40].map((cell,i)=>({cell,shape:i%2?'star':'circle'})),
+    freeSwapCells: [26,28,33,38,40,21],
+    medals: {gold:8,silver:12,bronze:18},
+    solution: [[31,37],[20,21],[26,27],[26,32],[21,27],[22,28],[28,34],[22,28]],
+  },
+  {
+    // A narrow bare passage limits access to lower layers. Most of the
+    // surrounding frozen terrain is not an objective.
+    id: 'test-28', revision: 1, title: 'level 28',
+    width: 6, height: 7, seed: 209,
+    shapes: ['circle','square','triangle','star','heart'],
+    targets: [{cell:40,hits:2}],
+    frostedCells: [0,1,3,4,5,6,7,9,10,11,12,13,15,16,17,18,19,21,22,23,24,25,27,28,29,30,31,33,34,35,36,37,39,40,41],
+    requireFrostClear: false,
+    medals: {gold:6,silver:9,bronze:13},
+    solution: [[26,32],[31,37],[25,26],[38,39],[39,40],[38,39]],
+  },
+  {
+    // Prepare the lower lane before the cargo comes around the upper loop.
+    // The chosen key creates a three-row final drop; other arrivals may work.
+    id: 'test-29', revision: 1, title: 'level 29',
+    width: 6, height: 7, seed: 20,
+    shapes: ['circle','square','triangle','star','heart'],
+    track: [6,12,13,14,15,16,17,11,10,9,8,7],
+    delivery: {start:9,destination:34},
+    targets: [18,39,31,24].map(cell=>({cell,hits:2})),
+    protectedCells: [40,15,5,11,17,23],
+    medals: {gold:7,silver:9,bronze:12},
+    solution: [[25,31],[20,26],[30,31],[28,29],[36,37],[39,40],[21,27]],
+  },
 ];

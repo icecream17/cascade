@@ -305,12 +305,22 @@ function makeBoard() {
       flag.setAttribute('aria-hidden','true');
       button.append(flag);
     }
+    const goal = level.pattern?.find(g=>g.cell===i);
+    const patternBadge = goal ? element('span','pattern-badge') : null;
+    if (patternBadge) {
+      button.classList.add('pattern-cell');
+      const desired = element('span','shape');
+      desired.dataset.kind=goal.shape;
+      patternBadge.setAttribute('aria-hidden','true');
+      patternBadge.append(desired);
+      button.append(patternBadge);
+    }
     const frostBadge = hasFrost(level) ? element('span','frost-badge') : null;
     if (frostBadge) {
       frostBadge.setAttribute('aria-hidden','true');
       button.append(frostBadge);
     }
-    return {button,shape,count,frostBadge};
+    return {button,shape,count,frostBadge,goal};
   });
   $('board').replaceChildren(...cells.map(cell => cell.button));
   upcoming = [];
@@ -347,7 +357,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
   const ended = solved(state) || failed(state) || state.moves >= level.medals.bronze || dead;
   const layered = level.targets.some(target => target.hits > 1);
   const frost = view.frostedCells ? new Set(view.frostedCells) : undefined;
-  cells.forEach(({button,shape,count,frostBadge},i) => {
+  cells.forEach(({button,shape,count,frostBadge,goal},i) => {
     const remaining = view.remaining[i];
     const nearby = remaining > 0 && targetByCell.get(i)?.mode === 'nearby';
     const protectedCell = protectedSet.has(i);
@@ -361,6 +371,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       frostBadge.textContent = trapped ? '❅×' : '❅';
     }
     shape.dataset.kind = view.board[i];
+    button.classList.toggle('pattern-correct',Boolean(goal && view.board[i]===goal.shape));
     count.hidden = remaining === 0 && !protectedCell;
     count.textContent = protectedCell ? (breached ? '!' : '◆') : nearby
       ? (remaining > 1 ? String(remaining) + '+' : '+')
@@ -389,7 +400,7 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
       (level.wishwell?.cell === i ? ', Wishwell: eats one piece per move' : '')+
       (level.warmCells?.includes(i) ? ', warm tile: thaws a piece resting here after a move' : '')+
       (hasWater(level) ? isUnderwater(level,i) ? ', underwater: floats up' : ', air: falls down' : '')+
-      (cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
+      (goal ? ', pattern goal: '+goal.shape+(goal.shape===view.board[i]?', correct':', incorrect') : '')+(cargo ? ', cargo piece' : '')+(destination ? ', delivery destination' : '')+(replaySwap ? ', solution swap' : '')+(frosted ? (trapped ? ', frost: trapped' : ', frost: exposed') : ''));
     button.setAttribute('aria-pressed',String(i === selected));
     button.setAttribute('aria-disabled',String(busy || ended));
   });
@@ -415,8 +426,10 @@ function draw(view = state, hits = new Set(), targetHits = new Set(), impactSour
     $(id).hidden = !total;
     $(id).textContent = label + ': ' + (total-left) + '/' + total;
   }
-  $('frost-status').hidden = !view.frostedCells;
-  if (view.frostedCells) {
+  $('pattern-status').hidden = view.patternRemaining===undefined;
+  if(view.patternRemaining!==undefined) $('pattern-status').textContent='Pattern: '+(level.pattern.length-view.patternRemaining)+'/'+level.pattern.length;
+  $('frost-status').hidden = !view.frostedCells || view.frostOptional;
+  if (view.frostedCells && !view.frostOptional) {
     const total=(level.frostedCells?.length??0)+(level.frostedRefills?.length??0);
     const pending=view.pendingFrost??0;
     $('frost-status').textContent='Frost: '+(total-view.frostedCells.length-pending)+'/'+total+
@@ -652,7 +665,7 @@ function renderSpecialRules(config) {
       icon.classList.add('shape');
       icon.dataset.kind = kind;
     } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : kind === 'warm' ? '☼' : kind === 'portal' ? '⇄' : '2';
+      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : kind === 'warm' ? '☼' : kind === 'portal' ? '⇄' : kind === 'pattern' ? '▧' : '2';
     }
     const copy = element('div');
     copy.append(element('strong',null,label + ': '),document.createTextNode(description));
@@ -670,7 +683,9 @@ function renderSpecialRules(config) {
   if (hasFrost(config))
     addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.');
   if (config.frostedRefills?.length)
-    addRule('frost','Frozen refills','❅ marked refills enter already coated. Bring them onto the board and '+(config.warmCells?.length?'remove their frost too.':'clear them too.'));
+    addRule('frost','Frozen refills','❅ marked refills enter already coated.'+(config.requireFrostClear===false?' They may stay frozen.':' Bring them onto the board and '+(config.warmCells?.length?'remove their frost too.':'clear them too.')));
+  if (config.pattern?.length)
+    addRule('pattern','Pattern','Arrange the actual shapes to match the small corner symbols. Green borders mark correct tiles. All must be correct together after the move settles.');
   if (config.warmCells?.length)
     addRule('warm','Warmth','A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.');
   if (config.delivery)
@@ -720,9 +735,11 @@ function selectLevel(id) {
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
   if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
     layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
-  if (hasFrost(level)) instructions.push(level.warmCells?.length
+  if (hasFrost(level) && level.requireFrostClear===false) instructions.push('Frost need not be removed.');
+  if (hasFrost(level) && level.requireFrostClear!==false) instructions.push(level.warmCells?.length
     ? 'Remove every frost coating'+(level.delivery ? ' without losing the cargo.' : '.')
     : level.frostedRefills?.length ? 'Clear every frost-coated piece, including those in the refill queues.' : 'Clear every frost-coated piece.');
+  if (level.pattern?.length) instructions.push('Complete the marked pattern.');
   if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
   if (level.wishwell) instructions.push('Fulfill the Wishwell’s wishes by feeding it the listed shapes, in any order.');
   if (protectedSet.size) instructions.push('Keep every protected tile intact.');

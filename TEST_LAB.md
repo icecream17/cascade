@@ -218,3 +218,52 @@ total, then locks on the preview state with a reset instruction: passing a
 finite guard does not prove an infinite cascade. No transient win counts.
 Normal gold, silver and bronze routes exist on this exact same board. The
 portal rule remains once per pair per move, not the source of this runaway.
+
+### Provisional levels 27–29: deliberately different problems
+
+Earlier creative review: levels 20–26 often had more mechanic ideation
+than board-level puzzle design. 13 and 21 got deliberate challenges from
+familiar mechanics; revisions to 5, 8, 9, 10 and 25 show why authoring
+effort and resulting quality are separate axes. Do not equate a new rule
+or a longer key with better quality.
+
+- **27, build an arrangement:** six shapes on a 6×7 board, with a central
+  motif of nine pattern cells and constrained swap pads. Rather than
+  rewarding a clear, the goal requires preserving, reclaiming and
+  deliberately displacing already correct shapes. Seed 1 selected after
+  comparing five candidates: alternatives required 10–11 moves but
+  relied on more complicated cascades, or repeatedly clearing the same
+  location. The selected 8-move route has four waves in two moves and
+  six quiet swaps; it includes a final local rearrangement. Two
+  independently found 8-move routes use different first moves; beam
+  searches (70 and 4,000 retained states) found no shorter key, not proof
+  of optimality. 8/12/18 medals have exact-length replay witnesses.
+- **28, frost as terrain:** 6×7 with five shapes and a narrow bare
+  passage; two layers on one far-side tile. Frost is optional, not a
+  concealed collection goal. Seed 209 with no warmth chosen over a
+  candidate with two targets and one that added warmth without much
+  strategic value. Removing frost entirely gives a 3-move win,
+  whereas exhaustive distinct-state search proves 6 required in this
+  layout (39 distinct winning transitions at depth 6, four viable first
+  swaps). The selected key leaves 23 of 35 coatings, so the mechanic
+  governs access rather than tedious total thawing. 6/9/13 thresholds,
+  with non-backtracking witnesses at every length.
+- **29, cargo drop window:** 6×7, five shapes, directional loop,
+  protecting the lower lane while arranging a landing. Initial candidate
+  allowed short accidental arrivals, rejected. Seed 20 has 7/9/12 medals,
+  with a 7-move key requiring preparation of eight layers while cargo
+  advances and a three-row final drop wave; 9-move alternate makes a more
+  direct drop. 1,000–1,500-width bounded beam search found no solution
+  below 7, not an optimality proof. Exact-length witnesses from gold
+  through bronze include 3-row arrivals at all lengths except 8.
+  Removing the track gave no wins through nine in a 1,200-state beam
+  and no three-row flag arrivals among 218 solved terminal transitions
+  through depth 12; reversing direction cut direct-drop witnesses
+  markedly. These are conditional search results, not population rates.
+  Incremental arrivals are also valid: a simple drop is a desirable
+  payoff, not another hidden or arbitrarily restrictive objective.
+
+These are provisional numbered levels, not a claim of S-tier quality.
+The design hypotheses are intentionally different: arrangement, access,
+and concurrent timing/preparation. Human blind play is still the decisive
+quality check. No update retunes pre-existing published boards or medals.

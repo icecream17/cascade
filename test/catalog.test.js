@@ -9,9 +9,9 @@ import {createGame,solved,failed} from '../src/engine.js';
 
 test('chapter sizes and archive identity are independent of order',()=>{
   const groups=chapterGroups();
-  assert.deepEqual(groups.map(g=>g.levels.length),[10,15,1]);
+  assert.deepEqual(groups.map(g=>g.levels.length),[10,15,LEVELS.length-25]);
   assert.deepEqual(groups.flatMap(g=>g.levels),LEVELS);
-  assert.deepEqual(groups.map(g=>[g.start,g.end]),[[1,10],[11,25],[26,26]]);
+  assert.deepEqual(groups.map(g=>[g.start,g.end]),[[1,10],[11,25],[26,LEVELS.length]]);
   assert.equal(new Set(ALL_LEVELS.map(selectionKey)).size,ALL_LEVELS.length);
   assert.equal(new Set(ALL_LEVELS.map(l=>l.id+'@'+l.revision)).size,ALL_LEVELS.length);
   assert(ARCHIVE.every(l=>/^level \d+ \(v\d+\)$/.test(l.title)));
@@ -21,7 +21,7 @@ test('chapter sizes and archive identity are independent of order',()=>{
     assert(solved(s),level.title);
   }
   assert.deepEqual(mechanicTags(LEVELS[24]),['Bubbles','Cargo','Frost','Warmth','Hearts','Water']);
-  assert.deepEqual(mechanicTags(LEVELS.at(-1)),['Cargo','Portals']);
+  assert.deepEqual(mechanicTags(LEVELS.find(l=>l.id==='test-26')),['Cargo','Portals']);
 });
 test('earlier versions retain separate saved medals',()=>{
   let saved=JSON.stringify({'test-8@1':5,'test-8@2':4});

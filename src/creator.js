@@ -4,7 +4,7 @@ import {sourceCount} from './geometry.js';
 const KEY='cascade:creator:v1';
 const HISTORY_KEY='cascade:creator-history:v1';
 const MAX_HISTORY=8;
-const advancedKeys=['squareBlocks','waterline','track','portal','portals','wishwell','frostedRefills','refillPrefixes'];
+const advancedKeys=['squareBlocks','waterline','track','portal','portals','wishwell','frostedRefills','refillPrefixes','pattern','requireFrostClear'];
 const allowedKeys=['id','title','revision','width','height','seed','shapes','targets','protectedCells','frostedCells','warmCells','freeSwapCells','delivery','collections','medals','solution','initialBoard',...advancedKeys];
 const copy=value=>value===undefined?undefined:JSON.parse(JSON.stringify(value));
 // Drafts, including unfinished/invalid openings, must be recoverable exactly.
@@ -98,6 +98,7 @@ export function createEditor(storage,onPlay,onBack){
         const cell=el('button',undefined,'cell');cell.type='button';cell.dataset.creatorCell=i;
         const piece=el('span',undefined,'shape');piece.dataset.kind=shape;cell.append(piece);
         const target=draft.targets?.find(x=>x.cell===i),marks=[];
+        const goal=draft.pattern?.find(g=>g.cell===i);if(goal){cell.classList.add('pattern-cell');const badge=el('span',undefined,'pattern-badge'),icon=el('span',undefined,'shape');icon.dataset.kind=goal.shape;badge.append(icon);cell.append(badge);}
         if(target){cell.classList.add('target');if(target.mode==='nearby')cell.classList.add('nearby');marks.push((target.mode==='nearby'?'B':'L')+target.hits);}
         if(draft.protectedCells?.includes(i)){cell.classList.add('protected');marks.push('◇');}
         if(draft.frostedCells?.includes(i)){cell.classList.add('frosted');marks.push('❄');}
@@ -112,7 +113,7 @@ export function createEditor(storage,onPlay,onBack){
         if(draft.wishwell?.cell===i)marks.push('✧');
         if(draft.waterline!==undefined&&Math.floor(i/draft.width)>=draft.waterline)cell.classList.add('underwater');
         const marker=el('small',marks.join(' '),'creator-mark');cell.append(marker);
-        cell.setAttribute('aria-label','Row '+(Math.floor(i/draft.width)+1)+', column '+(i%draft.width+1)+', '+shape+', '+marks.join(' '));
+        cell.setAttribute('aria-label','Row '+(Math.floor(i/draft.width)+1)+', column '+(i%draft.width+1)+', '+shape+', '+marks.join(' ')+(goal?', goal '+goal.shape:''));
         root.append(cell);
       });
       for(let n=0;n<sourceCount(draft);n++){
@@ -148,7 +149,7 @@ export function createEditor(storage,onPlay,onBack){
       if(next===draft[key])return;
       if(key==='width'||key==='height'){
         if(!confirm('Changing dimensions resets the opening, terrain and refill prefixes. Keep the previous draft in recovery history and continue?')||!protectDraft('Before resize')){render();return;}
-        draft.targets=[];for(const field of ['initialBoard','refillPrefixes','frostedRefills','delivery','protectedCells','frostedCells','warmCells','freeSwapCells','portal','portals','track','wishwell','waterline'])delete draft[field];pendingCargo=pendingPortal=null;
+        draft.targets=[];for(const field of ['initialBoard','refillPrefixes','frostedRefills','delivery','protectedCells','frostedCells','warmCells','freeSwapCells','portal','portals','track','wishwell','waterline','pattern'])delete draft[field];pendingCargo=pendingPortal=null;
       }
       if(key==='seed'&&!protectDraft('Before seed change')){render();return;}
       // A painted opening and the visible refill prefixes are explicit data,
@@ -162,11 +163,11 @@ export function createEditor(storage,onPlay,onBack){
       if(JSON.stringify(shapes)===JSON.stringify(draft.shapes))return;
       const incompatibleBoard=draft.initialBoard?.some(shape=>!shapes.includes(shape));
       const incompatiblePrefixes=draft.refillPrefixes?.some(prefix=>prefix.some(shape=>!shapes.includes(shape)));
-      const removedCollections=draft.collections?.some(g=>!shapes.includes(g.shape));
+      const removedCollections=draft.collections?.some(g=>!shapes.includes(g.shape))||draft.pattern?.some(g=>!shapes.includes(g.shape));
       const removedBlockRule=draft.squareBlocks&&!shapes.includes('square');
       if((incompatibleBoard||incompatiblePrefixes||removedCollections||removedBlockRule)&&!confirm('This palette removes shapes used in the draft. Incompatible opening, refills or collection goals will be cleared. Continue with a recovery backup?')){render();return;}
       if(!protectDraft('Before palette change')){render();return;}
-      draft.shapes=shapes;if(incompatibleBoard)delete draft.initialBoard;if(incompatiblePrefixes)delete draft.refillPrefixes;draft.collections=(draft.collections??[]).filter(g=>shapes.includes(g.shape));if(!shapes.includes('square'))delete draft.squareBlocks;brush='layer';changed();render();return;
+      draft.shapes=shapes;if(incompatibleBoard)delete draft.initialBoard;if(incompatiblePrefixes)delete draft.refillPrefixes;draft.collections=(draft.collections??[]).filter(g=>shapes.includes(g.shape));if(draft.pattern)draft.pattern=draft.pattern.filter(g=>shapes.includes(g.shape));if(!shapes.includes('square'))delete draft.squareBlocks;brush='layer';changed();render();return;
     }
     if(t.closest('#creator-collections')){draft.collections=draft.shapes.map(shape=>({shape,count:Number([...$('creator-collections').querySelectorAll('[data-collection]')].find(i=>i.dataset.collection===shape).value),mode:[...$('creator-collections').querySelectorAll('[data-exact]')].find(i=>i.dataset.exact===shape).checked?'exact':'at-least'})).filter(g=>g.count>0);changed();}
   });
@@ -176,7 +177,7 @@ export function createEditor(storage,onPlay,onBack){
     const i=Number(button.dataset.creatorCell);
     if(brush.startsWith('shape:')){draft.initialBoard=[...board];draft.initialBoard[i]=brush.slice(6);}
     else if(['layer','bubble'].includes(brush)){const hits=Number($('creator-hits').value);if(!Number.isInteger(hits)||hits<1||hits>99){status('Enter 1–99 hits.');return;}const mode=brush==='bubble'?'nearby':'exact';draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);draft.targets.push({cell:i,hits,mode});}
-    else if(brush==='erase'){draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);for(const k of ['protectedCells','frostedCells','warmCells','freeSwapCells'])draft[k]=(draft[k]??[]).filter(v=>v!==i);if(draft.delivery&&[draft.delivery.start,draft.delivery.destination].includes(i))delete draft.delivery;if(portalPairs(draft).some(pair=>[pair.entry,pair.exit].includes(i))){const pairs=portalPairs(draft).filter(pair=>![pair.entry,pair.exit].includes(i));delete draft.portal;delete draft.portals;if(pairs.length)draft.portals=pairs;}pendingCargo=pendingPortal=null;}
+    else if(brush==='erase'){if(draft.pattern)draft.pattern=draft.pattern.filter(g=>g.cell!==i);draft.targets=(draft.targets??[]).filter(x=>x.cell!==i);for(const k of ['protectedCells','frostedCells','warmCells','freeSwapCells'])draft[k]=(draft[k]??[]).filter(v=>v!==i);if(draft.delivery&&[draft.delivery.start,draft.delivery.destination].includes(i))delete draft.delivery;if(portalPairs(draft).some(pair=>[pair.entry,pair.exit].includes(i))){const pairs=portalPairs(draft).filter(pair=>![pair.entry,pair.exit].includes(i));delete draft.portal;delete draft.portals;if(pairs.length)draft.portals=pairs;}pendingCargo=pendingPortal=null;}
     else if(brush==='cargo'){if(pendingCargo===null){pendingCargo=i;status('Select cargo destination.');}else if(pendingCargo!==i){draft.delivery={start:pendingCargo,destination:i};pendingCargo=null;}}
     else if(brush==='portal'){
       const pairs=portalPairs(draft);

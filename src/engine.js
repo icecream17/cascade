@@ -21,7 +21,7 @@ function rng(seed) {
 export const portalPairs = level => level.portals ?? (level.portal ? [level.portal] : []);
 
 export function validateLevel(level, {allowDraft = false} = {}) {
-  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, medals, solution } = level;
+  const { id, title, revision, width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], waterline, portal, pattern = [], requireFrostClear = true, medals, solution } = level;
   const integer = Number.isSafeInteger;
   if (typeof id !== 'string' || !id || typeof title !== 'string' || !title || !integer(revision) || revision < 1 ||
       !integer(width) || !integer(height) || width < 3 || height < 3 ||
@@ -102,7 +102,16 @@ export function validateLevel(level, {allowDraft = false} = {}) {
       new Set(wishwell.wishes.map(w=>w.shape)).size !== wishwell.wishes.length)) {
     throw new Error('Invalid wishwell: ' + id);
   }
-  if (!Array.isArray(collections) || (!targets.length && !collections.length && !delivery && !wishwell && !frostedCells.length && !frostedRefills.length) ||
+  // Pattern entries specify a simultaneous final arrangement, not clears.
+  if (!Array.isArray(pattern) || new Set(pattern.map(g=>g?.cell)).size !== pattern.length ||
+      pattern.some(g=>!g || !integer(g.cell) || g.cell<0 || g.cell>=width*height || !shapes.includes(g.shape))) {
+    throw new Error('Invalid pattern goal: ' + id);
+  }
+  const partial = Array(width*height);
+  for(const {cell,shape} of pattern) partial[cell]=shape;
+  if(matched(level,partial).size) throw new Error('Pattern would match and disappear: '+id);
+  if(typeof requireFrostClear !== 'boolean') throw new Error('Invalid frost goal: '+id);
+  if (!Array.isArray(collections) || (!targets.length && !collections.length && !delivery && !wishwell && !pattern.length && !(requireFrostClear && (frostedCells.length || frostedRefills.length))) ||
       new Set(collections.map(goal => goal.shape)).size !== collections.length ||
       collections.some(({shape,count,mode = 'at-least'}) => !shapes.includes(shape) || !integer(count) || count < 1 || !['at-least','exact'].includes(mode))) {
     throw new Error('Invalid level collection goals: ' + id);
@@ -164,7 +173,7 @@ export function matched({width,height,squareBlocks = false}, board) {
   return hits;
 }
 
-export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination) && !(state.frostedCells?.length) && !(state.pendingFrost) && (!state.wellRemaining || state.wellRemaining.every(n=>n===0));
+export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination) && (state.frostOptional || (!(state.frostedCells?.length) && !(state.pendingFrost))) && !state.patternRemaining && state.patternSettled!==false && (!state.wellRemaining || state.wellRemaining.every(n=>n===0));
 // Review this sufficient (not necessary) impossibility test whenever a new
 // movement rule is added. In dry match-required play, a surviving cargo
 // cannot finish higher: an upward swap must match one of its endpoints;
@@ -223,6 +232,14 @@ export function createGame(level, options) {
   validateLevel(level, options);
   const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal} = level;
   const pads = new Set(freeSwapCells);
+  const pattern = level.pattern ?? [];
+  // Count from each actual board, including intermediate animation snapshots;
+  // do not latch progress when a pattern temporarily appears during a wave.
+  const goalSnapshot = (state,settled) => ({
+    ...state,
+    ...(pattern.length ? {patternRemaining:pattern.filter(({cell,shape})=>state.board[cell]!==shape).length,patternSettled:settled} : {}),
+    ...(level.requireFrostClear===false ? {frostOptional:true} : {}),
+  });
   const trackSteps = track.map((from,i)=>({from,to:track[(i+1)%track.length]}));
   const trackDest = new Map(trackSteps.map(({from,to})=>[from,to]));
   const wishIndex = new Map((wishwell?.wishes ?? []).map(({shape},i)=>[shape,i]));
@@ -260,7 +277,7 @@ export function createGame(level, options) {
   function start() {
     const remaining = Array(width * height).fill(0);
     for (const {cell,hits} of targets) remaining[cell] = hits;
-    return markSettledFailure(level,snapshot({
+    return markSettledFailure(level,goalSnapshot(snapshot({
       board,used:Array(sourceCount(level)).fill(0),remaining,
       collectionRemaining:collections.map(goal=>goal.count),moves:0,
       breachedCells:protectedCells.length?new Set():undefined,
@@ -268,7 +285,7 @@ export function createGame(level, options) {
       frost:hasFrost?new Set(frostedCells):undefined,
       pendingFrost:frostedRefills.length?frostedRefills.length:undefined,
       wellRemaining:wishwell?wishwell.wishes.map(w=>w.count):undefined,
-    }));
+    }),true));
   }
   const terminal = state => solved(state) || failed(state) || state.moves >= level.medals.bronze;
   // The exact same legality test serves the player, solver and authoring
@@ -305,8 +322,8 @@ export function createGame(level, options) {
       else if (cargo.cell === j) cargo.cell = i;
     }
     const moves = state.moves + 1, waves = [];
-    const capture=()=>snapshot({board:b,used,remaining,collectionRemaining,moves,
-      breachedCells,delivery:cargo,frost,pendingFrost,wellRemaining});
+    const capture=(settled=false)=>goalSnapshot(snapshot({board:b,used,remaining,collectionRemaining,moves,
+      breachedCells,delivery:cargo,frost,pendingFrost,wellRemaining}),settled);
     // A legitimate nonmatching swap needs a post-swap snapshot for replay
     // even when the first clear (or any clear) does not exist.
     const swapState = recordWaves && !hits.size
@@ -458,7 +475,7 @@ export function createGame(level, options) {
       if (recordWaves) waves.push({kind:'thaw',before,after:capture(),
         hits:new Set(),targetHits:new Set(),thawed});
     }
-    return {state:markSettledFailure(level,capture()),waves,waveCount,...(swapState ? {swapState} : {})};
+    return {state:markSettledFailure(level,capture(true)),waves,waveCount,...(swapState ? {swapState} : {})};
   }
   function legalSwaps(state) {
     if(terminal(state))return [];

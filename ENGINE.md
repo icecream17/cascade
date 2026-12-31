@@ -13,7 +13,7 @@ Read this before implementing another mechanic or reordering the catalog. The pr
 
 ## Physical state and sources
 
-Cells are row-major indices in a fully occupied rectangular board. Shape strings are not physical identity. Frost and cargo move with the actual piece when swapped, transported, or settled. Layers, bubbles, protection, a flag, swap pads, tracks, portals, wells, warm tiles and the waterline describe **positions**. State captures are independent snapshots, not references to mutable future arrays or sets.
+Cells are row-major indices in a fully occupied rectangular board. Shape strings are not physical identity. Frost and cargo move with the actual piece when swapped, transported, or settled. Layers, bubbles, protection, a flag, swap pads, tracks, portals, wells, warm tiles, pattern goals and the waterline describe **positions**. State captures are independent snapshots, not references to mutable future arrays or sets.
 
 `used[source]` is an absolute consumed-refill count. Existing levels have one source per column (top indices 0 through width−1). A waterline adds bottom indices width through 2×width−1, with independent fixed streams; it does not reroll the opening or original top-stream prefixes. `refillSource(level,col,side)` maps a schema address to a source index; `sourceForCell` maps a destination. A frost refill is identified by side, column, and absolute index, not by its shape. The top and bottom queues display the next item nearest the board.
 
@@ -30,6 +30,22 @@ Cells are row-major indices in a fully occupied rectangular board. Shape strings
 7. Check terminal outcome only after the full move settles. Even a temporarily satisfied goal can be lost in a later wave. A nonmatching pad move has a recorded post-swap snapshot even when no clear wave exists. On dry match-required levels a surviving cargo cannot move upward over a complete turn: an upward swap either matches the cargo and loses it or clears the displaced shape directly beneath it, so it falls back. If its settled row is below the flag, mark `delivery.pastGoal` and end the attempt; the cargo remains visible. `cargoCannotRise` conservatively exempts water, tracks, swap pads and portals from this sufficient impossibility test. Whenever a new movement mechanic is introduced, review the invariant and add a real recoverability test. Never infer impossibility merely from the absence of a currently legal upward swap. For match-only collections, every clear of a given shape contains at least three pieces, so an exact positive remainder of one or two is impossible. Mark its goal index in `impossibleCollections` only after settling (or at reset if a level starts with such a count). `collectionClearsAtLeastThree` conservatively exempts any trapezoid palette or active Wishwell because they can remove individual pieces; review it when adding any mechanic that can clear fewer than three. At-least or fulfilled exact goals are unaffected; transportation alone cannot change the bound.
 
 Clear waves remove exactly their hit-set, then apply the same settling plan to survivors, refills, frost and cargo. Replay can omit animation or cancel it without changing this outcome. `recordWaves:false` omits presentation snapshots, not any simulation.
+
+## Optional goal modes
+
+- `pattern: [{cell,shape}]` means simultaneous exact shape occupancy of the
+  listed stationary cells, checked only after settlement. The requested
+  shape must be in the palette, positions unique/in-bounds, and their
+  partial arrangement must not itself contain a clearable match. Snapshot
+  `patternRemaining` is recomputed from the actual board rather than latched;
+  `patternSettled` is false for intermediate wave/swap frames. Other goals
+  are conjunctive with it. There is no special match or movement rule.
+- `requireFrostClear: false` leaves frost exposure, movement, warmth and
+  queued coatings unchanged but excludes them from winning requirements.
+  Another actual goal is then required. The default remains true for all
+  earlier puzzles; optional frost has no required-goal counter.
+
+Both goals use the same serialized creator schema and engine validation.
 
 ## Adding a feature safely
 

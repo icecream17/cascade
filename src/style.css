@@ -175,7 +175,7 @@
   .motion-piece .shape{transition:none}
   .motion-cargo::before{content:"";position:absolute;width:90%;aspect-ratio:1;border:2px solid var(--ink);border-radius:50%}
   .motion-frost{background:var(--frost-fill);border:2px solid var(--frost-edge)}
-  .motion-hidden .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
+  .motion-hidden > .shape,.motion-hidden .frost-badge,.motion-hidden.cargo::before{visibility:hidden}
   .motion-hidden.frosted{background:var(--tile)}
   .motion-hidden.frosted.underwater{background:var(--water)}
   .motion-hidden.frosted:not(.destination){border:1px solid var(--edge)}
@@ -322,3 +322,12 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
 #game-screen[data-replay=true] .shape{transition-duration:var(--replay-transition,120ms)}
 @media(prefers-reduced-motion:reduce){#game-screen .shape{transition:none}}
 @media(max-width:350px){.catalog-header-actions{gap:5px}.catalog-unlocked{font-size:11px}.chapter-overview{padding:10px}.chapter-levels{gap:5px}}
+
+  /* A small stationary target glyph is not part of the falling piece. */
+  .cell.pattern-cell {outline:2px dashed var(--selection);outline-offset:-3px}
+  .cell.pattern-cell.pattern-correct {outline:2px solid var(--success);outline-offset:-3px}
+  .pattern-badge {position:absolute;right:2px;bottom:2px;width:15px;height:15px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--selection);border-radius:3px;z-index:4;pointer-events:none}
+  .pattern-badge .shape {width:11px;opacity:1!important;transform:none!important;filter:none!important}
+  .pattern-correct .pattern-badge {border-color:var(--success)}
+  .cell.pattern-cell[aria-pressed=true],.cell.pattern-cell.replay-swap {outline:3px solid var(--selection);outline-offset:-1px}
+  .rule-row[data-rule="pattern"] .rule-icon {border:2px dashed var(--selection);border-radius:3px;color:var(--selection)}
