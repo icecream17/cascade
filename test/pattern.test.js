@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {LEVELS} from '../src/levels.js';
+import {ARCHIVE} from '../src/catalog.js';
 import {createGame,validateLevel,solved,failed,matched,frostExposed} from '../src/engine.js';
 import {normalizeDraft} from '../src/creator.js';
 const mosaic=LEVELS.find(l=>l.id==='test-27'), selective=LEVELS.find(l=>l.id==='test-28');
@@ -68,7 +69,7 @@ test('creator export/import preserves pattern and optional frost',()=>{
 });
 
 test('drop-window gold sends cargo to the flag by a three-row fall over intact protection',()=>{
-  const level=LEVELS.find(l=>l.id==='test-29'),game=createGame(level);let state=game.start(),last;
+  const level=ARCHIVE.find(l=>l.id==='test-29'),game=createGame(level);let state=game.start(),last;
   for(const move of level.solution){last=game.step(state,...move);assert(last);state=last.state;}
   assert(solved(state));assert.equal(state.breachedCells.length,0);
   assert(last.waves.some(w=>w.before.delivery.cell+3*level.width===w.after.delivery.cell&&w.after.delivery.cell===level.delivery.destination));

@@ -267,3 +267,13 @@ These are provisional numbered levels, not a claim of S-tier quality.
 The design hypotheses are intentionally different: arrangement, access,
 and concurrent timing/preparation. Human blind play is still the decisive
 quality check. No update retunes pre-existing published boards or medals.
+
+### Level 29 retired after human play
+
+Human feedback: too much long-horizon uncertainty, particularly random
+cascades that breach protection after the track advances. The issue is
+planning opacity, not the existence of a seven-move route. Keep the old
+puzzle in Earlier versions with the same board, ID, revision, key,
+medals and legacy link; remove it from campaign completion. Future
+track/drop experiments should isolate a legible preparation and landing
+window rather than combine a clock, protection and many distant layers.

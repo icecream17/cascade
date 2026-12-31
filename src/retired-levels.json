@@ -430,5 +430,99 @@
         18
       ]
     ]
+  },
+  {
+    "id": "test-29",
+    "revision": 1,
+    "title": "level 29",
+    "width": 6,
+    "height": 7,
+    "seed": 20,
+    "shapes": [
+      "circle",
+      "square",
+      "triangle",
+      "star",
+      "heart"
+    ],
+    "track": [
+      6,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      11,
+      10,
+      9,
+      8,
+      7
+    ],
+    "delivery": {
+      "start": 9,
+      "destination": 34
+    },
+    "targets": [
+      {
+        "cell": 18,
+        "hits": 2
+      },
+      {
+        "cell": 39,
+        "hits": 2
+      },
+      {
+        "cell": 31,
+        "hits": 2
+      },
+      {
+        "cell": 24,
+        "hits": 2
+      }
+    ],
+    "protectedCells": [
+      40,
+      15,
+      5,
+      11,
+      17,
+      23
+    ],
+    "medals": {
+      "gold": 7,
+      "silver": 9,
+      "bronze": 12
+    },
+    "solution": [
+      [
+        25,
+        31
+      ],
+      [
+        20,
+        26
+      ],
+      [
+        30,
+        31
+      ],
+      [
+        28,
+        29
+      ],
+      [
+        36,
+        37
+      ],
+      [
+        39,
+        40
+      ],
+      [
+        21,
+        27
+      ]
+    ]
   }
 ]

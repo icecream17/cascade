@@ -119,3 +119,16 @@ test('adjacent navigation crosses campaign chapters but never collections',()=>{
   }
   assert.deepEqual(neighborsOf({...LEVELS[0]}),{previous:null,next:null});
 });
+
+test('retired drop-window level preserves gold, medal identity and plain legacy link',()=>{
+  const old=ARCHIVE.find(l=>l.id==='test-29');
+  assert(old);assert(!LEVELS.some(l=>l.id===old.id));assert.equal(LEVELS.at(-1).id,'test-28');
+  assert.equal(old.title,'level 29 (v1)');assert.equal(old.revision,1);
+  assert.equal(catalogRoute('#level=test-29').level,old);
+  assert.equal(catalogRoute('#level=test-29%401').level,old);
+  assert(ARCHIVE.includes(catalogRoute('#level=test-29').level));
+  const storage={getItem:()=>JSON.stringify({'test-29@1':9}),setItem:()=>{}};
+  assert.equal(createProgress(storage,ALL_LEVELS).best(old),9);
+  // The archive remains accessible without including it in campaign totals.
+  assert(!chapterGroups().some(g=>g.levels.includes(old)));
+});

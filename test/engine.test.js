@@ -204,7 +204,7 @@ test('intersecting horizontal and vertical matches inflict one hit per wave', ()
 
 test('every move count from gold through bronze is reachable in every published level', () => {
   const routes=JSON.parse(readFileSync(new URL('./medal-routes.json',import.meta.url),'utf8'));
-  for (const level of [...LEVELS,...RETIRED_LEVELS.filter(l=>l.revision===2&&['test-5','test-25'].includes(l.id))]) {
+  for (const level of [...LEVELS,...RETIRED_LEVELS.filter(l=>(l.revision===2&&['test-5','test-25'].includes(l.id))||l.id==='test-29')]) {
     for(let moves=level.medals.gold;moves<=level.medals.bronze;moves++){
       const route=routes[level.id][moves];
       assert(route, level.id+' missing exact '+moves+'-move witness');

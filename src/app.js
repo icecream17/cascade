@@ -1,6 +1,8 @@
-import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree, portalPairs} from './engine.js';
+import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, portalPairs} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags,neighborsOf} from './catalog.js';
 import {createEditor} from './creator.js';
+import {LEVELS} from './levels.js';
+import {explanationFor,objectiveText} from './rules.js';
 import {createProgress} from './progress.js';
 import {createSettings} from './settings.js';
 import {playReplayBatch} from './replay-motion.js';
@@ -645,71 +647,38 @@ function reset() {
   draw();
   say(failed(state) ? failureMessage() : dead ? 'No legal moves. Reset or choose another level.' : 'Select a shape to begin.');
 }
-// Only explain mechanics that actually appear in the selected level. Keep
-// the objective separate from the rules so neither is buried in small print.
+// Focus stays visible; the full contextual reference is one tap away.
 function renderSpecialRules(config) {
-  const rules = [];
-  function addRule(kind,label,description) {
-    const row = element('div','rule-row');
-    row.dataset.rule = kind;
-    const icon = element('span','rule-icon');
+  const {focus,reference,all}=explanationFor(config,LEVELS);
+  function renderRule(rule) {
+    const {icon:kind,label,text,tag,id}=rule;
+    const row=element('div','rule-row');
+    row.dataset.rule=kind;row.dataset.ruleId=id;
+    const icon=element('span','rule-icon');
     icon.setAttribute('aria-hidden','true');
-    if (kind === 'square') {
-      // A miniature 2×2 diagram communicates the added geometry at a glance.
-      for (let i = 0; i < 4; i++) {
-        const square = element('span','shape');
-        square.dataset.kind = 'square';
-        icon.append(square);
+    if(kind==='square'){
+      for(let i=0;i<4;i++){
+        const square=element('span','shape');square.dataset.kind='square';icon.append(square);
       }
-    } else if (kind === 'heart' || kind === 'trapezoid') {
-      icon.classList.add('shape');
-      icon.dataset.kind = kind;
-    } else {
-      icon.textContent = kind === 'nearby' ? '+' : kind === 'exact-collection' ? '=' : kind === 'protection' ? '◆' : kind === 'delivery' ? '◎' : kind === 'frost' ? '❅' : kind === 'track' ? '↻' : kind === 'swap-pad' ? '↔' : kind === 'well' ? '✧' : kind === 'water' ? '↕' : kind === 'warm' ? '☼' : kind === 'portal' ? '⇄' : kind === 'pattern' ? '▧' : '2';
-    }
-    const copy = element('div');
-    copy.append(element('strong',null,label + ': '),document.createTextNode(description));
-    row.append(icon,copy);
-    rules.push(row);
+    } else if(kind==='heart'||kind==='trapezoid'){
+      icon.classList.add('shape');icon.dataset.kind=kind;
+    } else icon.textContent=({basic:'↔',refills:'↓',nearby:'+',layer:'□',layers:'2',collection:'+', 'exact-collection':'=',protection:'◆',delivery:'◎',frost:'❅',track:'↻','swap-pad':'↔',well:'✧',water:'↕',warm:'☼',portal:'⇄',pattern:'▧'})[kind]??'•';
+    const copy=element('div');
+    if(tag)copy.append(element('span','rule-tag',tag));
+    copy.append(element('strong',null,label+': '),document.createTextNode(text));
+    row.append(icon,copy);return row;
   }
-  if (config.targets.some(target => target.hits > 1 && target.mode !== 'nearby'))
-    addRule('layers','Stacked layers','Number = layers left. A clear removes at most one layer per wave.');
-  if (config.targets.some(target => target.mode === 'nearby'))
-    addRule('nearby','Bubbles (+)','Clear this tile or a neighbor up/down/left/right to pop a bubble.' + (config.targets.some(target => target.mode === 'nearby' && target.hits > 1) ? ' Number = bubbles left; at most one per wave.' : ''));
-  if ((config.collections ?? []).some(goal => goal.mode === 'exact'))
-    addRule('exact-collection','Exact collection','Reach each exact count after the cascade. Too many ends the attempt.' + (collectionClearsAtLeastThree(config) ? ' Needing just 1 or 2 more is also impossible with matches alone.' : '') + ((config.collections ?? []).some(goal => goal.mode !== 'exact') ? ' Minimum counts (+) allow extra clears.' : ' Other shapes are unrestricted.'));
-  if (hasWater(config))
-    addRule('water','Waterline','Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.');
-  if (hasFrost(config))
-    addRule('frost','Frost','A coated piece can swap only if it has a bare neighbor (up/down/left/right). ❅× means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.');
-  if (config.frostedRefills?.length)
-    addRule('frost','Frozen refills','❅ marked refills enter already coated.'+(config.requireFrostClear===false?' They may stay frozen.':' Bring them onto the board and '+(config.warmCells?.length?'remove their frost too.':'clear them too.')));
-  if (config.pattern?.length)
-    addRule('pattern','Pattern','Arrange the actual shapes to match the small corner symbols. Green borders mark correct tiles. All must be correct together after the move settles.');
-  if (config.warmCells?.length)
-    addRule('warm','Warmth','A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.');
-  if (config.delivery)
-    addRule('delivery','Cargo','The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles.' + (cargoCannotRise(config) ? ' Falling below the flag row ends the attempt; the cargo cannot climb.' : ''));
-  if (config.protectedCells?.length)
-    addRule('protection','Protected tiles','Never clear a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.');
-  if (config.shapes.includes('trapezoid'))
-    addRule('trapezoid','Heavy trapezoid','After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.');
-  if (config.shapes.includes('heart'))
-    addRule('heart','Heart','Matches 3+ in rows, columns and both diagonal directions.');
-  if (config.track?.length)
-    addRule('track','Moving track','After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move' + (config.delivery ? '; cargo rides along.' : '.'));
-  if (portalPairs(config).length)
-    addRule('portal','Linked portals',portalPairs(config).length===1?'Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear.':'Clear an IN tile to arm the numbered pair. After matches and tracks settle, armed pairs exchange simultaneously. New matches can arm other pairs. Each pair fires at most once per move.');
-  if (config.freeSwapCells?.length)
-    addRule('swap-pad','Swap pad','Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.');
-  if (config.wishwell)
-    addRule('well','Wishwell','After each valid move settles, the well swallows the piece on its ✧ tile, once. Only those offerings fill its wishes; extra pieces are fine. New matches settle afterward.');
-  if (config.squareBlocks)
-    addRule('square','Square','Still match 3+ in a row or column. A complete 2×2 block of squares also matches.');
-  const panel = $('special-rules');
-  panel.replaceChildren(...(rules.length ? [element('h2','rule-heading','Special rules'),...rules] : []));
-  panel.hidden = rules.length === 0;
-  document.querySelector('main').dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || (rules.length >= 2 && hasFrost(config)) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+  const panel=$('special-rules');
+  panel.replaceChildren(...focus.map(renderRule));
+  panel.hidden=!focus.length;
+  const disclosure=$('rules-reference');
+  disclosure.open=false;
+  $('rules-summary').textContent=(focus.length?'Other rules':'Rules')+' ('+reference.length+')';
+  $('rules-list').replaceChildren(...reference.map(renderRule));
+  disclosure.hidden=!reference.length;
+  // Keep the wide-screen board beside the explanation column where
+  // complexity or board height warrants it, independently of disclosure.
+  document.querySelector('main').dataset.complex=String(hasWater(config)||all.length>=4||Boolean(config.track?.length)||(all.length>=3&&hasFrost(config))||mixedCollections(config)||Boolean(config.frostedRefills?.length));
 }
 
 function selectLevel(id) {
@@ -730,31 +699,7 @@ function selectLevel(id) {
   document.title = 'Cascade — ' + level.title;
   $('levels-open').textContent=customPlay?'← Creator':'← Levels';
   renderLevelNav();
-  const instructions = [];
-  const layers = level.targets.some(t=>t.mode !== 'nearby');
-  const bubbles = level.targets.some(t=>t.mode === 'nearby');
-  if (layers || bubbles) instructions.push((layers && bubbles ? 'Clear all layers and pop all bubbles.' :
-    layers ? 'Clear all marked layers.' : 'Pop all marked bubbles.') + ' Marks stay in place.');
-  if (hasFrost(level) && level.requireFrostClear===false) instructions.push('Frost need not be removed.');
-  if (hasFrost(level) && level.requireFrostClear!==false) instructions.push(level.warmCells?.length
-    ? 'Remove every frost coating'+(level.delivery ? ' without losing the cargo.' : '.')
-    : level.frostedRefills?.length ? 'Clear every frost-coated piece, including those in the refill queues.' : 'Clear every frost-coated piece.');
-  if (level.pattern?.length) instructions.push('Complete the marked pattern.');
-  if (level.delivery) instructions.push('Bring the ringed cargo piece to the green flag.');
-  if (level.wishwell) instructions.push('Fulfill the Wishwell’s wishes by feeding it the listed shapes, in any order.');
-  if (protectedSet.size) instructions.push('Keep every protected tile intact.');
-  const goals = level.collections ?? [];
-  if (goals.length) {
-    const allExact = goals.every(goal => goal.mode === 'exact');
-    const someExact = goals.some(goal => goal.mode === 'exact');
-    const amounts = goals.map(({shape,count,mode}) =>
-      (someExact && !allExact ? (mode === 'exact' ? 'exactly ' : 'at least ') : '') +
-      count + ' ' + shape + (count === 1 ? '' : 's'));
-    instructions.push('Collect ' + (allExact ? 'exactly ' : '') + amounts.join(' and ') +
-      ' by clearing them anywhere on the board.');
-  }
-  if(level.diagnostic) instructions.push(level.diagnostic);
-  $('instructions').textContent = instructions.join(' ');
+  $('instructions').textContent=objectiveText(level);
   renderSpecialRules(level);
 
   renderBest();

@@ -103,8 +103,17 @@
   #bottom-refills[hidden]{display:none}
 
   .sub{font-size:13px;opacity:.85}
-  #special-rules:not([hidden]){display:grid;gap:5px;background:var(--surface);border:1px solid var(--edge);border-left:3px solid var(--selection);border-radius:6px;padding:6px 8px;margin:8px 0;font-size:14px;line-height:1.3}
-  .rule-heading{font-size:13px;margin:0;color:var(--selection)}
+  .goal-line{margin:7px 0 8px;line-height:1.35}
+  .goal-line>strong{display:block;font-size:12px;color:var(--ink);letter-spacing:.035em;text-transform:uppercase}
+  .goal-line p{margin:2px 0}
+  #special-rules:not([hidden]){display:grid;gap:5px;margin:6px 0;font-size:14px;line-height:1.3}
+  #special-rules .rule-row{background:var(--surface);border:1px solid var(--edge);border-left:3px solid var(--selection);border-radius:6px;padding:7px 8px}
+  .rule-tag{display:block;margin-bottom:2px;font-size:11px;letter-spacing:.04em;font-weight:800;text-transform:uppercase;color:var(--selection)}
+  .rule-reference{margin:6px 0 8px;font-size:13px;color:var(--ink)}
+  .rule-reference summary{width:max-content;max-width:100%;padding:4px 2px;color:var(--selection);font-weight:650;min-height:24px}
+  #rules-list{display:grid;gap:8px;padding:7px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--surface);line-height:1.35}
+  @media(max-width:350px){#special-rules:not([hidden]){font-size:13px}.goal-line{font-size:15px}.rule-reference{font-size:13px}}
+
   .rule-row{display:grid;grid-template-columns:21px minmax(0,1fr);align-items:start;gap:7px}
   .rule-icon{width:20px;height:20px;display:grid;place-items:center;font-size:13px;font-weight:800;line-height:1}
   .rule-row[data-rule="square"] .rule-icon{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px}
@@ -113,6 +122,7 @@
   .rule-row[data-rule="swap-pad"] .rule-icon{border:1px solid var(--swap-pad);background:var(--swap-pad);color:var(--surface);font-size:18px;border-radius:3px}
   .rule-row[data-rule="well"] .rule-icon{border:2px solid var(--well);background:var(--well-tile);color:var(--well);font-size:17px;border-radius:50%}
   .rule-row[data-rule="water"] .rule-icon{border:2px solid var(--water-edge);background:var(--water);color:var(--water-edge);font-size:18px;border-radius:3px}
+  .rule-row[data-rule="layer"] .rule-icon{border:2px solid var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="layers"] .rule-icon{border:3px double var(--mark);border-radius:3px;color:var(--mark)}
   .rule-row[data-rule="exact-collection"] .rule-icon{border:2px solid var(--selection);border-radius:3px;color:var(--selection)}
   .rule-row[data-rule="frost"] .rule-icon{border:1px solid var(--frost-edge);border-radius:3px;background:var(--frost-fill);color:var(--frost-lock)}
@@ -347,9 +357,9 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     <div class="level-heading"><h1 id="level-title" tabindex="-1">Cascade</h1>
       <nav id="level-nav-top" class="level-nav-top" aria-label="Adjacent levels" hidden><a data-step="previous" aria-label="Previous level">‹</a><a data-step="next" aria-label="Next level">›</a></nav>
     </div>
-    <p id="instructions"></p>
-    <aside id="special-rules" aria-label="Special rules" hidden></aside>
-    <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
+    <div class="goal-line"><strong>Goal</strong><p id="instructions"></p></div>
+    <aside id="special-rules" aria-label="Highlighted rules" hidden></aside>
+    <details id="rules-reference" class="rule-reference"><summary id="rules-summary">Rules</summary><div id="rules-list" aria-label="Other rules"></div></details>
   </header>
   <div class="play-area">
   <div class="stats"><span id="moves"></span><span id="cleared"></span><span id="bubbles" hidden></span><span id="protected-left" hidden></span><span id="delivery-status" hidden></span><span id="frost-status" hidden></span><span id="pattern-status" hidden></span><span id="collection-goals" hidden></span><span id="well-goals" hidden aria-label="Wishwell offerings"></span></div>
@@ -1304,23 +1314,6 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       requireFrostClear: false,
       medals: { gold: 6, silver: 9, bronze: 13 },
       solution: [[26, 32], [31, 37], [25, 26], [38, 39], [39, 40], [38, 39]]
-    },
-    {
-      // Prepare the lower lane before the cargo comes around the upper loop.
-      // The chosen key creates a three-row final drop; other arrivals may work.
-      id: "test-29",
-      revision: 1,
-      title: "level 29",
-      width: 6,
-      height: 7,
-      seed: 20,
-      shapes: ["circle", "square", "triangle", "star", "heart"],
-      track: [6, 12, 13, 14, 15, 16, 17, 11, 10, 9, 8, 7],
-      delivery: { start: 9, destination: 34 },
-      targets: [18, 39, 31, 24].map((cell) => ({ cell, hits: 2 })),
-      protectedCells: [40, 15, 5, 11, 17, 23],
-      medals: { gold: 7, silver: 9, bronze: 12 },
-      solution: [[25, 31], [20, 26], [30, 31], [28, 29], [36, 37], [39, 40], [21, 27]]
     }
   ];
 
@@ -1757,6 +1750,100 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
           18
         ]
       ]
+    },
+    {
+      id: "test-29",
+      revision: 1,
+      title: "level 29",
+      width: 6,
+      height: 7,
+      seed: 20,
+      shapes: [
+        "circle",
+        "square",
+        "triangle",
+        "star",
+        "heart"
+      ],
+      track: [
+        6,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        11,
+        10,
+        9,
+        8,
+        7
+      ],
+      delivery: {
+        start: 9,
+        destination: 34
+      },
+      targets: [
+        {
+          cell: 18,
+          hits: 2
+        },
+        {
+          cell: 39,
+          hits: 2
+        },
+        {
+          cell: 31,
+          hits: 2
+        },
+        {
+          cell: 24,
+          hits: 2
+        }
+      ],
+      protectedCells: [
+        40,
+        15,
+        5,
+        11,
+        17,
+        23
+      ],
+      medals: {
+        gold: 7,
+        silver: 9,
+        bronze: 12
+      },
+      solution: [
+        [
+          25,
+          31
+        ],
+        [
+          20,
+          26
+        ],
+        [
+          30,
+          31
+        ],
+        [
+          28,
+          29
+        ],
+        [
+          36,
+          37
+        ],
+        [
+          39,
+          40
+        ],
+        [
+          21,
+          27
+        ]
+      ]
     }
   ];
 
@@ -2020,7 +2107,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     if (path.startsWith("level=")) {
       try {
         const key = decodeURIComponent(path.slice(6));
-        const legacy = { "test-5": "test-5@2", "test-25": "test-25@2" };
+        const legacy = { "test-5": "test-5@2", "test-25": "test-25@2", "test-29": "test-29@1" };
         const config = ALL_LEVELS.find((l) => selectionKey(l) === (Object.hasOwn(legacy, key) ? legacy[key] : key));
         if (config) return { level: config };
       } catch {
@@ -2553,6 +2640,129 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       persist();
       return copy(draft);
     } };
+  }
+
+  // src/rules.js
+  function activeRules(config) {
+    const rules = [];
+    const add = (id, label, text, icon = id) => rules.push({ id, label, text, icon });
+    const { targets, collections = [], shapes } = config;
+    const frost = Boolean(config.frostedCells?.length || config.frostedRefills?.length);
+    const mixed = collections.some((g) => g.mode === "exact") && collections.some((g) => g.mode !== "exact");
+    const exact = targets.some((g) => g.mode !== "nearby");
+    add("basic", "Matching", "Swap different shapes up/down/left/right. Normally match 3+ in a row or column. Invalid swaps cost no move.", "basic");
+    if (!hasWater(config)) add("refills", "Gravity and refills", "Pieces above clears fall. The next refill is nearest the board.", "refills");
+    if (shapes.includes("square") && !config.squareBlocks) add("ordinary-square-reference", "Ordinary squares", "Squares match in lines only, not in 2\xD72 blocks.", "basic");
+    if (exact) add("layers", "Layers", "Clear a marked tile to remove a layer. Marks stay on their tiles.", "layer");
+    if (targets.some((g) => g.mode !== "nearby" && g.hits > 1))
+      add("stacked-layers", "Stacked layers", "The number shows layers left. Each clear wave removes at most one from a tile.", "layers");
+    if (targets.some((g) => g.mode === "nearby"))
+      add("nearby", "Bubbles (+)", "Clear this tile or an orthogonal neighbor to pop a bubble. Marks stay on their tiles.");
+    if (targets.some((g) => g.mode === "nearby" && g.hits > 1))
+      add("stacked-bubbles", "Stacked bubbles", "A number beside + shows bubbles left. Each wave pops at most one from a marked tile.", "nearby");
+    if (collections.some((g) => g.mode !== "exact"))
+      add("collection", "Collection", "Clears anywhere on the board, including cascades, count toward minimum totals. Extra pieces are fine.", "collection");
+    if (collections.some((g) => g.mode === "exact"))
+      add("exact-collection", "Exact counts", "Exact totals are checked after the whole cascade. Clearing too many loses the attempt." + (collectionClearsAtLeastThree(config) ? " With matches alone, needing only 1 or 2 more is also impossible." : ""));
+    if (mixed)
+      add("mixed-counts", "Mixed counts", "Unmarked counts must be exact; too many loses the attempt. Counts with + are minimums, allowing extra clears.", "exact-collection");
+    if (hasWater(config))
+      add("water", "Waterline", "Pieces in air fall down; underwater they float up. Refills enter from opposite edges. Swaps and matches may cross the surface.");
+    if (frost)
+      add("frost", "Frost", "Coated pieces can swap only at an exposed edge (a bare orthogonal neighbor). \u2745\xD7 means trapped. Frost travels with the piece; even trapped pieces may clear in a match.");
+    if (config.frostedRefills?.length)
+      add("frozen-refills", "Frozen refills", "\u2745 refills arrive coated" + (config.frostedRefills.some((r) => r.side === "bottom") ? " from the indicated queue, including underwater" : "") + ". " + (config.requireFrostClear === false ? "They may stay frozen." : config.warmCells?.length ? "Bring them onto the board and remove their frost." : "Bring them onto the board and clear them."), "frost");
+    if (frost && config.requireFrostClear === false)
+      add("optional-frost", "Frost is optional", "Frost may remain" + (config.frostedRefills?.length ? " on the board and in the queues" : "") + ". Only the listed goals are required.", "frost");
+    if (config.pattern?.length)
+      add("pattern", "Pattern", "Place pieces on matching corner symbols. Green borders mark correct tiles. All must match together after settling.");
+    if (config.warmCells?.length)
+      add("warm", "Warmth", "A piece resting on a sun tile at the end of a move thaws. Passing through does not thaw it.");
+    if (config.delivery)
+      add("delivery", "Cargo", "Keep the ringed piece alive; reach the flag after settling. The ring travels with that piece." + (cargoCannotRise(config) ? " Falling below the flag row loses the attempt; cargo cannot climb." : "") + (shapes.includes("trapezoid") ? " Heavy impacts can destroy cargo." : ""));
+    if (config.protectedCells?.length)
+      add("protection", "Protection", "Never clear a diamond-marked tile, even during a cascade. Pieces can swap or fall through it.");
+    if (shapes.includes("trapezoid"))
+      add("trapezoid", "Heavy trapezoid", "After a match, a falling trapezoid crushes one piece below its landing. Refills and falls caused by a crush do not crush.");
+    if (shapes.includes("heart"))
+      add("heart", "Heart", "Matches lines of 3+ horizontally, vertically and on both diagonals.");
+    if (config.track?.length)
+      add("track", "Moving track", "Once per valid move, after cascades, arrows shift pieces one step along the loop. New matches clear too." + (config.delivery ? " Cargo rides along." : "") + (config.protectedCells?.length ? " Track-induced clears can breach protection." : ""));
+    if (portalPairs(config).length)
+      add("portal", "Linked portals", portalPairs(config).length === 1 ? "Clear IN to arm its portal. After matches and any track movement settle, IN and OUT exchange pieces once. New matches clear too." : "Clear IN to arm its numbered portal. After matches and tracks settle, armed pairs exchange simultaneously. New matches may arm other pairs; each pair fires once per move.");
+    if (config.freeSwapCells?.length)
+      add("swap-pad", "Swap pad", "Swap a marked tile with an adjacent different shape even without a match. It costs one move; the pad stays in place.");
+    if (config.wishwell)
+      add("well", "Wishwell", "After each valid move and its cascades, the well swallows one piece on its \u2727 tile. Only offerings count; extra pieces are fine. New matches settle afterward.");
+    if (config.squareBlocks)
+      add("square", "2\xD72 squares", "A 2\xD72 block of squares also matches. Lines of 3+ still work.");
+    return rules;
+  }
+  var contextualFocus = {
+    "test-8": ["heart", "trapezoid"],
+    "test-10": ["protection", "nearby"],
+    "test-11": ["delivery", "trapezoid"],
+    "test-13": ["mixed-counts"],
+    "test-15": ["frost", "heart"],
+    "test-17": ["ordinary-square"],
+    "test-19": ["track"],
+    "test-21": ["square", "swap-pad"],
+    "test-23": ["well", "swap-pad"],
+    "test-24": ["frozen-refills"],
+    "experiment-25-water-warmth": ["delivery"],
+    "test-29": ["track"]
+  };
+  function explanationFor(config, campaign) {
+    const rules = activeRules(config);
+    const index = campaign.findIndex((l) => l.id === config.id && l.revision === config.revision);
+    const prior = campaign.slice(0, index < 0 ? campaign.length : index);
+    const known = new Set(prior.flatMap((l) => activeRules(l).map((rule) => rule.id)));
+    const focus = [];
+    const add = (id, tag) => {
+      const rule = rules.find((rule2) => rule2.id === id);
+      if (rule && !focus.some((f) => f.id === id) && focus.length < 2) focus.push({ ...rule, tag });
+    };
+    for (const id of ["optional-frost", "mixed-counts"]) add(id, "This level");
+    if (index >= 0) {
+      const newRules = rules.filter((r) => !known.has(r.id));
+      const priority = ["basic", "heart", "water", "warm", "portal", "track", "swap-pad", "pattern", "square", "well", "frost", "delivery", "trapezoid", "protection", "exact-collection", "nearby", "stacked-layers", "stacked-bubbles", "frozen-refills", "layers", "collection"];
+      for (const id of priority) if (newRules.some((r) => r.id === id)) {
+        if (focus.length && ["layers", "collection"].includes(id)) continue;
+        add(id, "New rule");
+      }
+    }
+    if (index > 0 && campaign[index - 1].squareBlocks && !config.squareBlocks && config.shapes.includes("square")) {
+      const rule = rules.find((r) => r.id === "ordinary-square-reference");
+      rule.id = "ordinary-square";
+      add("ordinary-square", "This level");
+    }
+    for (const id of contextualFocus[config.id] ?? []) add(id, "This level");
+    if (index < 0 && !focus.length) {
+      for (const id of ["pattern", "portal", "water", "warm", "track", "well", "square", "swap-pad", "frozen-refills", "exact-collection", "frost", "delivery", "protection", "trapezoid", "heart", "nearby", "stacked-layers"]) add(id, "This level");
+    }
+    return { focus, reference: rules.filter((r) => !focus.some((f) => f.id === r.id)), all: rules };
+  }
+  function objectiveText(level2) {
+    const objectives = [];
+    const layers = level2.targets.some((t) => t.mode !== "nearby"), bubbles = level2.targets.some((t) => t.mode === "nearby");
+    if (layers && bubbles) objectives.push("Clear all layers and pop all bubbles.");
+    else if (layers) objectives.push("Clear all marked layers.");
+    else if (bubbles) objectives.push("Pop all marked bubbles.");
+    const frost = Boolean(level2.frostedCells?.length || level2.frostedRefills?.length);
+    if (frost && level2.requireFrostClear !== false)
+      objectives.push("Remove all frost" + (level2.frostedRefills?.length ? " (including frozen refills)." : "."));
+    if (level2.pattern?.length) objectives.push("Complete the marked pattern.");
+    if (level2.delivery) objectives.push("Bring the ringed cargo to the flag.");
+    if (level2.wishwell) objectives.push("Fulfill the Wishwell\u2019s listed wishes.");
+    if (level2.protectedCells?.length) objectives.push("Keep every protected tile intact.");
+    const goals = level2.collections ?? [];
+    if (goals.length) {
+      const allExact = goals.every((g) => g.mode === "exact"), mixed = !allExact && goals.some((g) => g.mode === "exact");
+      const amounts = goals.map(({ shape, count, mode }) => (mixed ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
+      objectives.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + ".");
+    }
+    if (level2.diagnostic) objectives.push(level2.diagnostic);
+    return objectives.join(" ");
   }
 
   // src/progress.js
@@ -3425,10 +3635,12 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     say(failed(state) ? failureMessage() : dead ? "No legal moves. Reset or choose another level." : "Select a shape to begin.");
   }
   function renderSpecialRules(config) {
-    const rules = [];
-    function addRule(kind, label, description) {
+    const { focus, reference, all } = explanationFor(config, LEVELS);
+    function renderRule(rule) {
+      const { icon: kind, label, text, tag, id } = rule;
       const row = element("div", "rule-row");
       row.dataset.rule = kind;
+      row.dataset.ruleId = id;
       const icon = element("span", "rule-icon");
       icon.setAttribute("aria-hidden", "true");
       if (kind === "square") {
@@ -3440,52 +3652,22 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       } else if (kind === "heart" || kind === "trapezoid") {
         icon.classList.add("shape");
         icon.dataset.kind = kind;
-      } else {
-        icon.textContent = kind === "nearby" ? "+" : kind === "exact-collection" ? "=" : kind === "protection" ? "\u25C6" : kind === "delivery" ? "\u25CE" : kind === "frost" ? "\u2745" : kind === "track" ? "\u21BB" : kind === "swap-pad" ? "\u2194" : kind === "well" ? "\u2727" : kind === "water" ? "\u2195" : kind === "warm" ? "\u263C" : kind === "portal" ? "\u21C4" : kind === "pattern" ? "\u25A7" : "2";
-      }
+      } else icon.textContent = { basic: "\u2194", refills: "\u2193", nearby: "+", layer: "\u25A1", layers: "2", collection: "+", "exact-collection": "=", protection: "\u25C6", delivery: "\u25CE", frost: "\u2745", track: "\u21BB", "swap-pad": "\u2194", well: "\u2727", water: "\u2195", warm: "\u263C", portal: "\u21C4", pattern: "\u25A7" }[kind] ?? "\u2022";
       const copy2 = element("div");
-      copy2.append(element("strong", null, label + ": "), document.createTextNode(description));
+      if (tag) copy2.append(element("span", "rule-tag", tag));
+      copy2.append(element("strong", null, label + ": "), document.createTextNode(text));
       row.append(icon, copy2);
-      rules.push(row);
+      return row;
     }
-    if (config.targets.some((target) => target.hits > 1 && target.mode !== "nearby"))
-      addRule("layers", "Stacked layers", "Number = layers left. A clear removes at most one layer per wave.");
-    if (config.targets.some((target) => target.mode === "nearby"))
-      addRule("nearby", "Bubbles (+)", "Clear this tile or a neighbor up/down/left/right to pop a bubble." + (config.targets.some((target) => target.mode === "nearby" && target.hits > 1) ? " Number = bubbles left; at most one per wave." : ""));
-    if ((config.collections ?? []).some((goal) => goal.mode === "exact"))
-      addRule("exact-collection", "Exact collection", "Reach each exact count after the cascade. Too many ends the attempt." + (collectionClearsAtLeastThree(config) ? " Needing just 1 or 2 more is also impossible with matches alone." : "") + ((config.collections ?? []).some((goal) => goal.mode !== "exact") ? " Minimum counts (+) allow extra clears." : " Other shapes are unrestricted."));
-    if (hasWater(config))
-      addRule("water", "Waterline", "Air pieces fall down, submerged pieces float up. Both settle toward the surface; refills enter from opposite edges. Swaps and matches can cross the surface.");
-    if (hasFrost(config))
-      addRule("frost", "Frost", "A coated piece can swap only if it has a bare neighbor (up/down/left/right). \u2745\xD7 means trapped. Frost moves with a piece as it swaps or falls. Even trapped pieces can be cleared by a match.");
-    if (config.frostedRefills?.length)
-      addRule("frost", "Frozen refills", "\u2745 marked refills enter already coated." + (config.requireFrostClear === false ? " They may stay frozen." : " Bring them onto the board and " + (config.warmCells?.length ? "remove their frost too." : "clear them too.")));
-    if (config.pattern?.length)
-      addRule("pattern", "Pattern", "Arrange the actual shapes to match the small corner symbols. Green borders mark correct tiles. All must be correct together after the move settles.");
-    if (config.warmCells?.length)
-      addRule("warm", "Warmth", "A piece resting on a sun-marked tile after the entire move settles loses its frost without being cleared. Passing through the tile does not thaw it.");
-    if (config.delivery)
-      addRule("delivery", "Cargo", "The ring follows that piece through swaps and gravity. Never clear the ringed piece. Reach the flag after the cascade settles." + (cargoCannotRise(config) ? " Falling below the flag row ends the attempt; the cargo cannot climb." : ""));
-    if (config.protectedCells?.length)
-      addRule("protection", "Protected tiles", "Never clear a diamond-marked tile, even in a cascade. Swaps and falling pieces may pass through it.");
-    if (config.shapes.includes("trapezoid"))
-      addRule("trapezoid", "Heavy trapezoid", "After a match, a falling trapezoid crushes one piece below where it lands, clearing layers too. Refills and falls caused by a crush do not crush.");
-    if (config.shapes.includes("heart"))
-      addRule("heart", "Heart", "Matches 3+ in rows, columns and both diagonal directions.");
-    if (config.track?.length)
-      addRule("track", "Moving track", "After each valid swap and its cascades, arrows carry all pieces one step around the loop. Then any new matches clear. Only one advance per move" + (config.delivery ? "; cargo rides along." : "."));
-    if (portalPairs(config).length)
-      addRule("portal", "Linked portals", portalPairs(config).length === 1 ? "Clear the IN tile to activate the pair. Once the match cascades settle, IN and OUT exchange their occupants (once per move). New matches then clear." : "Clear an IN tile to arm the numbered pair. After matches and tracks settle, armed pairs exchange simultaneously. New matches can arm other pairs. Each pair fires at most once per move.");
-    if (config.freeSwapCells?.length)
-      addRule("swap-pad", "Swap pad", "Swap the piece on a marked tile with an adjacent different shape, even without a match. It still costs one move. The pad stays in place.");
-    if (config.wishwell)
-      addRule("well", "Wishwell", "After each valid move settles, the well swallows the piece on its \u2727 tile, once. Only those offerings fill its wishes; extra pieces are fine. New matches settle afterward.");
-    if (config.squareBlocks)
-      addRule("square", "Square", "Still match 3+ in a row or column. A complete 2\xD72 block of squares also matches.");
     const panel = $2("special-rules");
-    panel.replaceChildren(...rules.length ? [element("h2", "rule-heading", "Special rules"), ...rules] : []);
-    panel.hidden = rules.length === 0;
-    document.querySelector("main").dataset.complex = String(hasWater(config) || rules.length >= 3 || Boolean(config.track?.length) || rules.length >= 2 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
+    panel.replaceChildren(...focus.map(renderRule));
+    panel.hidden = !focus.length;
+    const disclosure = $2("rules-reference");
+    disclosure.open = false;
+    $2("rules-summary").textContent = (focus.length ? "Other rules" : "Rules") + " (" + reference.length + ")";
+    $2("rules-list").replaceChildren(...reference.map(renderRule));
+    disclosure.hidden = !reference.length;
+    document.querySelector("main").dataset.complex = String(hasWater(config) || all.length >= 4 || Boolean(config.track?.length) || all.length >= 3 && hasFrost(config) || mixedCollections(config) || Boolean(config.frostedRefills?.length));
   }
   function selectLevel(id) {
     customPlay = typeof id === "object";
@@ -3505,25 +3687,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     document.title = "Cascade \u2014 " + level.title;
     $2("levels-open").textContent = customPlay ? "\u2190 Creator" : "\u2190 Levels";
     renderLevelNav();
-    const instructions = [];
-    const layers = level.targets.some((t) => t.mode !== "nearby");
-    const bubbles = level.targets.some((t) => t.mode === "nearby");
-    if (layers || bubbles) instructions.push((layers && bubbles ? "Clear all layers and pop all bubbles." : layers ? "Clear all marked layers." : "Pop all marked bubbles.") + " Marks stay in place.");
-    if (hasFrost(level) && level.requireFrostClear === false) instructions.push("Frost need not be removed.");
-    if (hasFrost(level) && level.requireFrostClear !== false) instructions.push(level.warmCells?.length ? "Remove every frost coating" + (level.delivery ? " without losing the cargo." : ".") : level.frostedRefills?.length ? "Clear every frost-coated piece, including those in the refill queues." : "Clear every frost-coated piece.");
-    if (level.pattern?.length) instructions.push("Complete the marked pattern.");
-    if (level.delivery) instructions.push("Bring the ringed cargo piece to the green flag.");
-    if (level.wishwell) instructions.push("Fulfill the Wishwell\u2019s wishes by feeding it the listed shapes, in any order.");
-    if (protectedSet.size) instructions.push("Keep every protected tile intact.");
-    const goals = level.collections ?? [];
-    if (goals.length) {
-      const allExact = goals.every((goal) => goal.mode === "exact");
-      const someExact = goals.some((goal) => goal.mode === "exact");
-      const amounts = goals.map(({ shape, count, mode }) => (someExact && !allExact ? mode === "exact" ? "exactly " : "at least " : "") + count + " " + shape + (count === 1 ? "" : "s"));
-      instructions.push("Collect " + (allExact ? "exactly " : "") + amounts.join(" and ") + " by clearing them anywhere on the board.");
-    }
-    if (level.diagnostic) instructions.push(level.diagnostic);
-    $2("instructions").textContent = instructions.join(" ");
+    $2("instructions").textContent = objectiveText(level);
     renderSpecialRules(level);
     renderBest();
     renderMedals();

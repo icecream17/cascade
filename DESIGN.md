@@ -549,3 +549,23 @@ as a published level without design review and a verified winning key. Common
 terrain is painted on the board, while advanced fields such as track,
 waterline, Wishwell and queue prefixes use JSON. This authoring option does
 not change existing seeded levels or introduce a new gameplay mechanic.
+
+### Rule explanation contract
+
+Keep three layers distinct: a short goal (what must happen), one or two
+visible rule highlights (what is new or easily misunderstood in this
+level), and a collapsed reference containing the remaining active rules
+(including basic movement). No highlighted text should disclose a route
+or answer; describe engine behavior, not the intended tactic. The
+reference must be complete enough for someone who skips straight to the
+level. Never infer knowledge from visits or completed medals.
+
+`src/rules.js` derives mechanics from the actual configuration and marks
+first appearances using the displayed campaign order, so reordered or
+promoted designs remain truthful. Exceptional modes (e.g. optional
+frost, mixed exact/minimum counts, or ordinary squares after a 2×2 level)
+and a few explicit interaction focuses can use “This level.” Keep these
+short and level-specific. Alternatives, archive and creator use
+contextual rule focuses, never pretend to be first campaign encounters.
+The selected reference stays compact until the player opens it, resets
+only on level navigation, and never changes size in response to a move.
