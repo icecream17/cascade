@@ -212,12 +212,14 @@ not an implementation decision.
 ### Runaway cascade diagnostic
 
 The 8×8 Runaway cascade test uses the normal seed 2, circle/heart/trapezoid,
-and a single layer. Swap R3C2 ↔ R3C3 to exceed the same 1000-wave production
-limit used everywhere. The UI plays only the first 12 waves with an unknown
-total, then locks on the preview state with a reset instruction: passing a
-finite guard does not prove an infinite cascade. No transient win counts.
-Normal gold, silver and bronze routes exist on this exact same board. The
-portal rule remains once per pair per move, not the source of this runaway.
+and a single layer. Swap R3C2 ↔ R3C3 to exceed the synchronous 1,000-wave
+authoring limit. The browser plays the first 12 waves with an unknown total
+and offers instant, pausable continuation from that exact preview, instead
+of claiming the cascade is infinite. This fixture eventually settles;
+other legal openings include ordinary cascades longer than 12 but below the
+cap, which still animate normally. No transient win counts. Normal gold,
+silver and bronze routes exist on this exact same board. The portal rule
+remains once per pair per move, not the source of this long cascade.
 
 ### Provisional levels 27–29: deliberately different problems
 

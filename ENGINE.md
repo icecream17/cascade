@@ -31,6 +31,10 @@ Cells are row-major indices in a fully occupied rectangular board. Shape strings
 
 Clear waves remove exactly their hit-set, then apply the same settling plan to survivors, refills, frost and cargo. Replay can omit animation or cancel it without changing this outcome. `recordWaves:false` omits presentation snapshots, not any simulation.
 
+### Long cascades
+
+`beginStep` creates a private move runner; `advance` has a wave budget, an optional cooperative deadline, and optional frame recording. A fork at an event boundary copies all mutable identity, goal, refill-counter and pending-phase state, but shares the deterministic refill values. The synchronous `step` used by authoring tools retains its 1,000-wave safety cap and 12-wave diagnostic preview. Browser play probes a fork from its 12-wave preview in small event-loop batches. If the probe settles within the cap, normal animations are unchanged. Otherwise, it discards the probe and offers instant continuation from the original preview. Continued waves use the same resolver, with no accumulated animation history; it yields between bounded batches. An unsettled snapshot is never a legal input to another swap or a win, and only true settlement runs final failure checks and may record a medal. Reset, stop or navigation abandons the runner, not a synthetic seed or a partially committed move.
+
 ## Optional goal modes
 
 - `pattern: [{cell,shape}]` means simultaneous exact shape occupancy of the

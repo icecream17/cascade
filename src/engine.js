@@ -173,7 +173,7 @@ export function matched({width,height,squareBlocks = false}, board) {
   return hits;
 }
 
-export const solved = state => !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination) && (state.frostOptional || (!(state.frostedCells?.length) && !(state.pendingFrost))) && !state.patternRemaining && state.patternSettled!==false && (!state.wellRemaining || state.wellRemaining.every(n=>n===0));
+export const solved = state => !state.unsettledCascade && !failed(state) && state.remaining.every(hits => hits === 0) && state.collectionRemaining.every(count => count === 0) && (!state.delivery || state.delivery.cell === state.delivery.destination) && (state.frostOptional || (!(state.frostedCells?.length) && !(state.pendingFrost))) && !state.patternRemaining && state.patternSettled!==false && (!state.wellRemaining || state.wellRemaining.every(n=>n===0));
 // Review this sufficient (not necessary) impossibility test whenever a new
 // movement rule is added. In dry match-required play, a surviving cargo
 // cannot finish higher: an upward swap must match one of its endpoints;
@@ -288,7 +288,7 @@ export function createGame(level, options) {
       wellRemaining:wishwell?wishwell.wishes.map(w=>w.count):undefined,
     }),true));
   }
-  const terminal = state => solved(state) || failed(state) || state.moves >= level.medals.bronze;
+  const terminal = state => state.unsettledCascade || solved(state) || failed(state) || state.moves >= level.medals.bronze;
   // The exact same legality test serves the player, solver and authoring
   // tools. Nothing outside this check can introduce a match requirement.
   function candidateSwap(state,i,j,frost){
@@ -299,7 +299,10 @@ export function createGame(level, options) {
     const hits=matched(level,board);
     return hits.size||pads.has(i)||pads.has(j)?{board,hits}:null;
   }
-  function step(state, i, j, {recordWaves = true} = {}) {
+  // A suspended move owns all transient state, including pending impact,
+  // transport, well intake, frost and RNG stream indices. Progressing it
+  // never starts the swap again or exposes a partially resolved game state.
+  function beginStep(state, i, j) {
     if(terminal(state))return null;
     let frost = hasFrost ? new Set(state.frostedCells) : undefined;
     let pendingFrost=state.pendingFrost;
@@ -322,161 +325,211 @@ export function createGame(level, options) {
       if (cargo.cell === i) cargo.cell = j;
       else if (cargo.cell === j) cargo.cell = i;
     }
-    const moves = state.moves + 1, waves = [];
-    const capture=(settled=false)=>goalSnapshot(snapshot({board:b,used,remaining,collectionRemaining,moves,
-      breachedCells,delivery:cargo,frost,pendingFrost,wellRemaining}),settled);
-    // A legitimate nonmatching swap needs a post-swap snapshot for replay
-    // even when the first clear (or any clear) does not exist.
-    const swapState = recordWaves && !hits.size
-      ? capture()
-      : undefined;
-    let waveCount = 0, previewState, previewLength;
-    // Each match wave can have one simultaneous impact sub-wave. Resolve
-    // those impacts before detecting new matches. Impact settling itself
-    // never re-triggers weight, and freshly arriving pieces don't hit yet.
-    let impactSources;
-    let impactWave = false;
-    let advanceTrack = trackSteps.length > 0;
-    let intakePending = Boolean(wishwell), wellWave = false;
-    const armed=new Set(), usedPairs=new Set();
-    let checkPortal = pairs.length > 0;
-    while (hits.size || advanceTrack || checkPortal || intakePending) {
-      if (!hits.size && advanceTrack) {
-        // Advance exactly once, only after all swap-triggered cascades settle.
-        // A track transports physical pieces simultaneously, not positional
-        // terrain. It neither clears nor consumes refills nor triggers weight.
-        advanceTrack = false;
-        const before = recordWaves ? capture() : null;
-        const carried = track.map(cell=>b[cell]);
-        for (const [i,{to}] of trackSteps.entries()) b[to] = carried[i];
-        if (cargo && trackDest.has(cargo.cell)) cargo.cell = trackDest.get(cargo.cell);
-        if (frost) frost = new Set([...frost].map(cell=>trackDest.get(cell) ?? cell));
-        if (recordWaves) waves.push({kind:'track',before,after:capture(),
-          hits:new Set(),targetHits:new Set(),shifts:trackSteps.map(shift=>({...shift}))});
-        hits = matched(level,b);
-        continue;
-      }
-      // Clearing an entrance arms its exchange. After ordinary/track waves,
-      // all armed pairs exchange simultaneously. Resulting matches may arm
-      // previously unused pairs, but a pair can fire only once per move.
-      if (!hits.size && checkPortal) {
-        if (!armed.size) { checkPortal=false; continue; }
-        const before=recordWaves?capture():null, dest=new Map();
-        for (const index of armed) {
-          const {entry,exit}=pairs[index];
-          dest.set(entry,exit);dest.set(exit,entry);usedPairs.add(index);
-          [b[entry],b[exit]]=[b[exit],b[entry]];
-        }
-        armed.clear();
-        const other=cell=>dest.get(cell)??cell;
-        if(cargo)cargo.cell=other(cargo.cell);
-        if(frost)frost=new Set([...frost].map(other));
-        if(recordWaves)waves.push({kind:'portal',before,after:capture(),
-          hits:new Set(),targetHits:new Set(),shifts:[...dest].map(([from,to])=>({from,to}))});
-        hits=matched(level,b);
-        continue;
-      }
-      // The well swallows precisely one settled occupant per valid move.
-      // Track movement and any matches it causes finish first. Refills or
-      // subsequent matches after intake cannot trigger a second intake.
-      if (!hits.size) {
-        intakePending = false;
-        wellWave = true;
-        hits = new Set([wishwell.cell]);
-      }
-      // Stop safely instead of silently changing a published seed. The
-      // board after the preview is explicitly terminal, not a settled result.
-      if (checkPortal) for (const [index,pair] of pairs.entries())
-        if(!usedPairs.has(index)&&hits.has(pair.entry))armed.add(index);
-      if (waveCount === CASCADE_LIMIT) {
-        return {state:{...previewState,unresolvedCascade:CASCADE_LIMIT},
-          waves:recordWaves ? waves.slice(0,previewLength) : [],waveCount,
-          unresolved:true,...(swapState ? {swapState} : {})};
-      }
-      waveCount++;
-      const before = recordWaves ? capture() : null;
-      const targetHits = recordWaves ? new Set() : null;
-      let offered;
-      if (wellWave) {
-        offered = b[wishwell.cell];
-        const index = wishIndex.get(offered);
-        if (index !== undefined && wellRemaining[index] > 0) wellRemaining[index]--;
-      }
-      for (const target of targets) {
-        if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
-          remaining[target.cell]--;
-          if (recordWaves) targetHits.add(target.cell);
-        }
-      }
-      // A protection belongs to the position, not the piece. A clear at
-      // the position breaches it irreversibly, including a later cascade.
-      if (breachedCells) for (const cell of protectedCells) {
-        if (hits.has(cell)) breachedCells.add(cell);
-      }
-      // Count cleared pieces before gravity, once per cell even if they
-      // participate in multiple intersecting runs or match directions.
-      if (collectionIndex.size) for (const cell of hits) {
-        const index = collectionIndex.get(b[cell]);
-        if (index !== undefined && (collections[index].mode === 'exact' || collectionRemaining[index] > 0)) {
-          collectionRemaining[index]--;
-        }
-      }
-      // Clearing the cargo loses it irreversibly. Even if a later refill
-      // has the same shape, it is a different physical piece.
-      if (cargo && hits.has(cargo.cell)) cargo.cell = null;
-      const fallingHeavy = hasHeavy && !impactWave && !wellWave ? new Set() : null;
-      // Carry surviving coatings; a designated refill arrives coated.
-      // Read from the old set and write to a new one, independent of scan order.
-      const nextFrost = frost ? new Set() : undefined;
-      // One pure geometry plan supplies the same survivors/refills used
-      // by replay and the heuristic. Read old pieces before writing any
-      // landing, so correctness does not depend on write order.
-      const previous = b.slice();
-      const oldCargoCell = cargo?.cell;
-      for(const {from,to} of settlingTracks(level,hits)){
-        if(from!==null){
-          b[to]=previous[from];
-          if(fallingHeavy && previous[from]==='trapezoid' && to>from && to<(height-1)*width)
-            fallingHeavy.add(to);
-          if(oldCargoCell===from)cargo.cell=to;
-          if(frost?.has(from))nextFrost.add(to);
-        }else{
-          const source=sourceForCell(level,to),index=used[source]++;
-          b[to]=refillAt(source,index);
-          if(refillFrostAt(source,index)){
-            nextFrost.add(to);
-            pendingFrost--;
+    const moves = state.moves + 1;
+    return makeRunner({b,hits,used,remaining,collectionRemaining,wellRemaining,breachedCells,
+      cargo,frost,pendingFrost,waveCount:0,frameCount:0,impactWave:false,
+      advanceTrack:trackSteps.length>0,intakePending:Boolean(wishwell),wellWave:false,
+      armed:new Set(),usedPairs:new Set(),checkPortal:pairs.length>0});
+    // Fork only at an event boundary. Both runners share immutable refill
+    // values, but every consumption index and transient mutable value is
+    // independently owned. A capped probe can be discarded without altering
+    // the actual preview or performing the original swap a second time.
+    function makeRunner({
+      b,hits,used,remaining,collectionRemaining,wellRemaining,breachedCells,cargo,frost,pendingFrost,
+      waveCount,frameCount,impactSources,impactWave,advanceTrack,intakePending,wellWave,
+      armed,usedPairs,checkPortal,previewState,previewLength,swapState
+    }) {
+      const capture=(settled=false)=>goalSnapshot(snapshot({board:b,used,remaining,collectionRemaining,moves,
+        breachedCells,delivery:cargo,frost,pendingFrost,wellRemaining}),settled);
+      // A legitimate nonmatching swap needs a post-swap snapshot for replay
+      // even when the first clear (or any clear) does not exist.
+      if (waveCount===0 && !hits.size && !swapState) swapState=capture();
+      let recordWaves = true;
+      // Each match wave can have one simultaneous impact sub-wave. Resolve
+      // those impacts before detecting new matches. Impact settling itself
+      // never re-triggers weight, and freshly arriving pieces don't hit yet.
+      function* resolve() {
+        while (hits.size || advanceTrack || checkPortal || intakePending) {
+          if (!hits.size && advanceTrack) {
+            // Advance exactly once, only after all swap-triggered cascades settle.
+            // A track transports physical pieces simultaneously, not positional
+            // terrain. It neither clears nor consumes refills nor triggers weight.
+            advanceTrack = false;
+            const before = recordWaves ? capture() : null;
+            const carried = track.map(cell=>b[cell]);
+            for (const [i,{to}] of trackSteps.entries()) b[to] = carried[i];
+            if (cargo && trackDest.has(cargo.cell)) cargo.cell = trackDest.get(cargo.cell);
+            if (frost) frost = new Set([...frost].map(cell=>trackDest.get(cell) ?? cell));
+            const frame = recordWaves ? {kind:'track',before,after:capture(),
+              hits:new Set(),targetHits:new Set(),shifts:trackSteps.map(shift=>({...shift}))} : undefined;
+            hits = matched(level,b);
+            frameCount++;
+            yield frame;
+            continue;
           }
+          // Clearing an entrance arms its exchange. After ordinary/track waves,
+          // all armed pairs exchange simultaneously. Resulting matches may arm
+          // previously unused pairs, but a pair can fire only once per move.
+          if (!hits.size && checkPortal) {
+            if (!armed.size) { checkPortal=false; yield; continue; }
+            const before=recordWaves?capture():null, dest=new Map();
+            for (const index of armed) {
+              const {entry,exit}=pairs[index];
+              dest.set(entry,exit);dest.set(exit,entry);usedPairs.add(index);
+              [b[entry],b[exit]]=[b[exit],b[entry]];
+            }
+            armed.clear();
+            const other=cell=>dest.get(cell)??cell;
+            if(cargo)cargo.cell=other(cargo.cell);
+            if(frost)frost=new Set([...frost].map(other));
+            const frame=recordWaves ? {kind:'portal',before,after:capture(),
+              hits:new Set(),targetHits:new Set(),shifts:[...dest].map(([from,to])=>({from,to}))} : undefined;
+            hits=matched(level,b);
+            frameCount++;
+            yield frame;
+            continue;
+          }
+          // The well swallows precisely one settled occupant per valid move.
+          // Track movement and any matches it causes finish first. Refills or
+          // subsequent matches after intake cannot trigger a second intake.
+          if (!hits.size) {
+            intakePending = false;
+            wellWave = true;
+            hits = new Set([wishwell.cell]);
+          }
+          if (checkPortal) for (const [index,pair] of pairs.entries())
+            if(!usedPairs.has(index)&&hits.has(pair.entry))armed.add(index);
+          waveCount++;
+          const before = recordWaves ? capture() : null;
+          const targetHits = recordWaves ? new Set() : null;
+          let offered;
+          if (wellWave) {
+            offered = b[wishwell.cell];
+            const index = wishIndex.get(offered);
+            if (index !== undefined && wellRemaining[index] > 0) wellRemaining[index]--;
+          }
+          for (const target of targets) {
+            if (remaining[target.cell] > 0 && targetHit(level,target,hits)) {
+              remaining[target.cell]--;
+              if (recordWaves) targetHits.add(target.cell);
+            }
+          }
+          // A protection belongs to the position, not the piece. A clear at
+          // the position breaches it irreversibly, including a later cascade.
+          if (breachedCells) for (const cell of protectedCells) {
+            if (hits.has(cell)) breachedCells.add(cell);
+          }
+          // Count cleared pieces before gravity, once per cell even if they
+          // participate in multiple intersecting runs or match directions.
+          if (collectionIndex.size) for (const cell of hits) {
+            const index = collectionIndex.get(b[cell]);
+            if (index !== undefined && (collections[index].mode === 'exact' || collectionRemaining[index] > 0)) {
+              collectionRemaining[index]--;
+            }
+          }
+          // Clearing the cargo loses it irreversibly. Even if a later refill
+          // has the same shape, it is a different physical piece.
+          if (cargo && hits.has(cargo.cell)) cargo.cell = null;
+          const fallingHeavy = hasHeavy && !impactWave && !wellWave ? new Set() : null;
+          // Carry surviving coatings; a designated refill arrives coated.
+          // Read from the old set and write to a new one, independent of scan order.
+          const nextFrost = frost ? new Set() : undefined;
+          // One pure geometry plan supplies the same survivors/refills used
+          // by replay and the heuristic. Read old pieces before writing any
+          // landing, so correctness does not depend on write order.
+          const previous = b.slice();
+          const oldCargoCell = cargo?.cell;
+          for(const {from,to} of settlingTracks(level,hits)){
+            if(from!==null){
+              b[to]=previous[from];
+              if(fallingHeavy && previous[from]==='trapezoid' && to>from && to<(height-1)*width)
+                fallingHeavy.add(to);
+              if(oldCargoCell===from)cargo.cell=to;
+              if(frost?.has(from))nextFrost.add(to);
+            }else{
+              const source=sourceForCell(level,to),index=used[source]++;
+              b[to]=refillAt(source,index);
+              if(refillFrostAt(source,index)){
+                nextFrost.add(to);
+                pendingFrost--;
+              }
+            }
+          }
+          frost = nextFrost;
+          const frame = recordWaves ? {before,hits,targetHits,after:capture(),
+            ...(impactWave ? {kind:'impact',impactSources} : wellWave ? {kind:'well',offered} : {})} : undefined;
+          frameCount++;
+          if (waveCount === UNRESOLVED_PREVIEW) {
+            previewState = capture();
+            previewLength = frameCount;
+          }
+          wellWave = false;
+          if (fallingHeavy?.size) {
+            impactSources = fallingHeavy;
+            hits = new Set([...fallingHeavy].map(cell => cell + width));
+            impactWave = true;
+          } else {
+            impactSources = undefined;
+            impactWave = false;
+            hits = matched(level,b);
+          }
+          yield frame;
         }
+        // Warmth removes a coat without destroying the shape or cargo. Only
+        // the final settled positions count; it consumes no refills or hits.
+        const thawed = frost && warmCells.filter(cell=>frost.has(cell));
+        if (thawed?.length) {
+          const before = recordWaves ? capture() : null;
+          for (const cell of thawed) frost.delete(cell);
+          if (recordWaves) yield {kind:'thaw',before,after:capture(),
+            hits:new Set(),targetHits:new Set(),thawed};
+        }
+        return markSettledFailure(level,capture(true));
       }
-      frost = nextFrost;
-      if (recordWaves) waves.push({before,hits,targetHits,after:capture(),
-        ...(impactWave ? {kind:'impact',impactSources} : wellWave ? {kind:'well',offered} : {})});
-      if (waveCount === UNRESOLVED_PREVIEW) {
-        previewState = capture();
-        previewLength = waves.length;
+      const iterator = resolve();
+      let settled;
+      // We may finish zero-clear transport/thaw phases at the wave boundary;
+      // stop only before another actual match/impact/intake would be processed.
+      const nextClear=()=>hits.size||(!advanceTrack&&!checkPortal&&intakePending);
+      function advance({maxWaves=CASCADE_LIMIT, keepWaves=true, shouldYield=()=>false}={}) {
+        recordWaves=keepWaves;
+        const waves=[];
+        const until=waveCount+maxWaves;
+        while (!settled) {
+          if (waveCount>=until && nextClear()) break;
+          const next=iterator.next();
+          if (next.done) { settled=next.value; break; }
+          if (next.value) waves.push(next.value);
+          if (shouldYield()) break;
+        }
+        return {state:settled??{...capture(),unsettledCascade:true},waves,waveCount,settled:Boolean(settled),
+          pendingClear:Boolean(nextClear()),
+          ...(keepWaves&&swapState ? {swapState} : {})};
       }
-      wellWave = false;
-      if (fallingHeavy?.size) {
-        impactSources = fallingHeavy;
-        hits = new Set([...fallingHeavy].map(cell => cell + width));
-        impactWave = true;
-      } else {
-        impactSources = undefined;
-        impactWave = false;
-        hits = matched(level,b);
+      function fork() {
+        if(settled)throw new Error('Cannot fork a settled move');
+        return makeRunner({
+          b:b.slice(),hits:new Set(hits),used:used.slice(),remaining:remaining.slice(),
+          collectionRemaining:collectionRemaining.slice(),wellRemaining:wellRemaining?.slice(),
+          breachedCells:breachedCells&&new Set(breachedCells),cargo:cargo&&{...cargo},
+          frost:frost&&new Set(frost),pendingFrost,waveCount,frameCount,
+          impactSources:impactSources&&new Set(impactSources),impactWave,advanceTrack,intakePending,wellWave,
+          armed:new Set(armed),usedPairs:new Set(usedPairs),checkPortal,previewState,previewLength,swapState
+        });
       }
+      return {advance,fork,get preview(){return {state:previewState,length:previewLength};}};
     }
-    // Warmth removes a coat without destroying the shape or cargo. Only
-    // the final settled positions count; it consumes no refills or hits.
-    const thawed = frost && warmCells.filter(cell=>frost.has(cell));
-    if (thawed?.length) {
-      const before = recordWaves ? capture() : null;
-      for (const cell of thawed) frost.delete(cell);
-      if (recordWaves) waves.push({kind:'thaw',before,after:capture(),
-        hits:new Set(),targetHits:new Set(),thawed});
-    }
-    return {state:markSettledFailure(level,capture(true)),waves,waveCount,...(swapState ? {swapState} : {})};
+  }
+  // The synchronous authoring/solver API retains its existing cap and
+  // exact diagnostic preview. Browser play uses beginStep instead.
+  function step(state,i,j,{recordWaves=true}={}) {
+    const move=beginStep(state,i,j);
+    if(!move)return null;
+    const {settled,pendingClear,...result}=move.advance({maxWaves:CASCADE_LIMIT,keepWaves:recordWaves});
+    if(settled)return result;
+    const preview=move.preview;
+    return {...result,state:{...preview.state,unresolvedCascade:CASCADE_LIMIT},
+      waves:recordWaves?result.waves.slice(0,preview.length):[],unresolved:true};
   }
   function legalSwaps(state) {
     if(terminal(state))return [];
@@ -489,5 +542,5 @@ export function createGame(level, options) {
     }
     return swaps;
   }
-  return {start,step,refillAt,refillFrostAt,legalSwaps};
+  return {start,step,beginStep,refillAt,refillFrostAt,legalSwaps};
 }

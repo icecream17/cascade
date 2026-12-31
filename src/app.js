@@ -1,4 +1,4 @@
-import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, portalPairs} from './engine.js';
+import {UNRESOLVED_PREVIEW,CASCADE_LIMIT,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, portalPairs} from './engine.js';
 import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags,neighborsOf} from './catalog.js';
 import {createEditor} from './creator.js';
 import {LEVELS} from './levels.js';
@@ -27,7 +27,7 @@ for (const config of ALL_LEVELS) {
 let level, game, state, cells, upcoming, targetByCell, protectedSet, collectionNodes, trackDest, freeSwapSet, wellNodes;
 let selected = -1, busy = false, dead = false, turn = 0;
 let customPlay=false, customConfig=null, playedPath=[];
-let replay = null, activeMotion = null;
+let replay = null, activeMotion = null, continuation = null;
 const REPLAY_CUE = 1000, REPLAY_PHASE = 550;
 
 function element(tag, className, text) {
@@ -493,12 +493,19 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const pause = () => delay(reducedMotion() ? 0 : settings.duration(180));
 function renderReplayControls() {
   $('game-screen').dataset.replay=String(Boolean(replay));
-  $('play-solution').hidden = Boolean(replay)||!level?.solution;
+  $('play-solution').hidden = Boolean(replay)||Boolean(continuation)||!level?.solution;
   $('solution-note').hidden = !level?.solution;
   $('creator-save-key').hidden = !(customPlay && !replay && state && solved(state) && playedPath.length===state.moves);
   $('play-solution').disabled = busy;
-  $('replay-pause').hidden = !replay;
-  $('replay-stop').hidden = !replay;
+  $('replay-pause').hidden = !replay || Boolean(continuation);
+  $('replay-stop').hidden = !replay || Boolean(continuation);
+  $('cascade-continue').hidden = !continuation;
+  $('cascade-stop').hidden = !continuation;
+  $('cascade-continue').textContent = continuation?.paused ? (continuation.waveCount===UNRESOLVED_PREVIEW?'Continue instantly':'Resume instantly') : 'Pause cascade';
+  $('game-screen').dataset.streaming=String(Boolean(continuation&&!continuation.paused));
+  // A rapidly updating counter must not continuously speak over other
+  // controls. Pauses, settlement and normal playback remain announced.
+  $('status').setAttribute('aria-live',continuation&&!continuation.paused?'off':'polite');
   $('replay-pause').textContent = replay?.paused ? 'Resume' : 'Pause';
 }
 // Reduced motion keeps static states visible long enough to understand
@@ -632,8 +639,103 @@ async function animateWaves(result,token,replayMode = false) {
   }
   return true;
 }
+
+// Preserve ordinary finite animations, but never block the UI probing a
+// long move. Fork at the preview boundary: if the probe reaches the authoring
+// cap, discard it and retain the original move at exactly the shown wave.
+// The immutable refill cache can grow during a probe; indices do not.
+const yieldFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+const WAVE_CHUNK=128, WORK_MS=6;
+async function previewMove(move,token) {
+  const preview=move.advance({maxWaves:UNRESOLVED_PREVIEW});
+  if(preview.settled)return preview;
+  const probe=move.fork(), waves=[...preview.waves];
+  let checked=preview;
+  say('Checking a long cascade…');
+  do {
+    await yieldFrame();
+    if(token!==turn)return null;
+    const deadline=performance.now()+WORK_MS;
+    checked=probe.advance({maxWaves:Math.min(WAVE_CHUNK,CASCADE_LIMIT-checked.waveCount),
+      shouldYield:()=>performance.now()>=deadline});
+    waves.push(...checked.waves);
+    if(checked.settled)return {...checked,waves,swapState:preview.swapState};
+  } while(checked.waveCount<CASCADE_LIMIT || !checked.pendingClear);
+  return {...preview,unresolved:true,waveCount:CASCADE_LIMIT,move};
+}
+function cancelContinuation() {
+  const run=continuation;
+  continuation=null;
+  run?.resolve(null);
+}
+function waitForSettlement(result,token) {
+  if(!result.unresolved)return Promise.resolve(result);
+  state=result.state;
+  return new Promise(resolve=>{
+    continuation={move:result.move,paused:true,active:false,token,resolve,
+      waveCount:UNRESOLVED_PREVIEW,waves:result.waves};
+    renderReplayControls();
+    draw();
+    say('Cascade '+UNRESOLVED_PREVIEW+' / ? · Did not settle within '+CASCADE_LIMIT+
+      ' waves. Continue instantly or reset.');
+    $('cascade-continue').focus({preventScroll:true});
+  });
+}
+async function streamCascade(run) {
+  if(run.active)return;
+  run.active=true;
+  try {
+    // Yield before every bounded batch so Pause, Reset, navigation and
+    // browser painting can run even for a genuinely infinite cascade.
+    while(continuation===run&&!run.paused&&run.token===turn) {
+      await yieldFrame();
+      if(continuation!==run||run.paused||run.token!==turn)break;
+      const deadline=performance.now()+WORK_MS;
+      const chunk=run.move.advance({maxWaves:WAVE_CHUNK,keepWaves:false,
+        shouldYield:()=>performance.now()>=deadline});
+      run.waveCount=chunk.waveCount;
+      state=chunk.state;
+      if(chunk.settled){
+        continuation=null;
+        renderReplayControls();
+        run.resolve({...chunk,waves:run.waves,continued:true});
+        return;
+      }
+      draw();
+      say('Cascade '+run.waveCount.toLocaleString()+' / ? · Cascading instantly…');
+    }
+  } catch(error) {
+    if(continuation===run) {
+      stopCascade('This cascade could not continue. Reset to try again.');
+      console.error(error);
+    }
+  } finally { run.active=false; }
+}
+function toggleCascade() {
+  const run=continuation;
+  if(!run)return;
+  run.paused=!run.paused;
+  renderReplayControls();
+  say('Cascade '+run.waveCount.toLocaleString()+' / ? · '+(run.paused?'Paused.':'Cascading instantly…'));
+  if(!run.paused)void streamCascade(run);
+}
+function stopCascade(message) {
+  if(!continuation)return;
+  const count=continuation.waveCount;
+  // Stopping retains the actual unsettled board for inspection, but it
+  // cannot earn medals or accept swaps. Reset begins a fresh seeded attempt.
+  turn++;
+  cancelContinuation();
+  replay=null; busy=false;
+  state={...state,unresolvedCascade:count};
+  renderReplayControls();
+  draw();
+  say(typeof message==='string'?message:'Cascade stopped at '+count.toLocaleString()+' waves. Reset to try again.');
+}
+
 function reset() {
   turn++;
+  cancelContinuation();
   if ($('solution-confirm').open) $('solution-confirm').close();
   activeMotion?.dispose();
   activeMotion = null;
@@ -730,8 +832,8 @@ async function choose(i) {
     return;
   }
   const pair = [selected,i];
-  let result;
-  try { result = game.step(state,...pair); }
+  let move;
+  try { move = game.beginStep(state,...pair); }
   catch (error) {
     selected = -1;
     draw();
@@ -740,7 +842,7 @@ async function choose(i) {
     return;
   }
   selected = -1;
-  if (!result) {
+  if (!move) {
     say(freeSwapSet.size && state.board[pair[0]] === state.board[pair[1]] ? 'Choose two different shapes. Move not counted.' : 'No match. Move not counted.');
     draw();
     return;
@@ -748,6 +850,17 @@ async function choose(i) {
   const token = ++turn;
   busy = true;
   renderReplayControls();
+  draw();
+  let result;
+  try { result=await previewMove(move,token); }
+  catch(error) {
+    if(token!==turn)return;
+    reset();
+    say('This cascade could not be resolved. Reset to try again.');
+    console.error(error);
+    return;
+  }
+  if(!result||token!==turn)return;
   if (result.swapState) {
     say('Swap pad: no match required.');
     if (replayUsesMotion(false)) {
@@ -757,25 +870,29 @@ async function choose(i) {
     }
   }
   if (!await animateWaves(result,token)) return;
+  result=await waitForSettlement(result,token);
+  if(!result||token!==turn)return;
   state = result.state;
   if(customPlay)playedPath.push(pair);
   busy = false;
   renderReplayControls();
+  const settledNote=result.continued?' Cascade settled after '+result.waveCount.toLocaleString()+' waves.':'';
   if (solved(state)) {
     const personalBest = !customPlay && progress.record(level,state.moves);
     renderBest();
     renderMedals();
-    say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : ''));
+    say(capitalize(medalFor(level,state.moves)) + '! Solved in '+moveLabel(state.moves)+'.' + (personalBest ? ' New personal best.' : '')+settledNote);
   } else if (failed(state)) {
-    say(failureMessage());
+    say(failureMessage()+settledNote);
   } else if (state.moves === level.medals.bronze) {
-    say('Out of moves. Reset to try again.');
+    say('Out of moves. Reset to try again.'+settledNote);
   } else if (game.legalSwaps(state).length === 0) {
     dead = true;
-    say('No legal moves left. Reset to try again.');
+    say('No legal moves left. Reset to try again.'+settledNote);
   } else {
     const offering=result.waves.find(w=>w.kind==='well');
-    say(offering ? 'Wishwell received '+offering.offered+'. Select your next swap.' :
+    say(result.continued?settledNote.trim()+' Select your next swap.':
+      offering ? 'Wishwell received '+offering.offered+'. Select your next swap.' :
       result.waveCount ? result.waveCount+' '+(result.waveCount === 1 ? 'cascade' : 'cascades')+'. Select your next swap.' : 'Swap pad move counted. Select your next swap.');
   }
   draw();
@@ -797,20 +914,16 @@ async function playSolution() {
       replay.pair = pair;
       say('Solution move '+replay.move+'/'+replay.total+': swap '+labelCell(pair[0])+' ↔ '+labelCell(pair[1]));
       draw();
-      const result = game.step(state,...pair);
-      if (!result) throw new Error('Invalid saved solution move');
+      const move=game.beginStep(state,...pair);
+      if(!move)throw new Error('Invalid saved solution move');
+      let result=await previewMove(move,token);
+      if(!result||token!==turn)return;
       if (!await animateReplaySwap(result,pair,token)) return;
       replay.pair = null;
       if (!await animateWaves(result,token,true)) return;
+      result=await waitForSettlement(result,token);
+      if(!result||token!==turn)return;
       state = result.state;
-      if (result.unresolved) {
-        replay = null;
-        busy = false;
-        renderReplayControls();
-        draw();
-        say(failureMessage());
-        return;
-      }
     }
     if (!solved(state)) throw new Error('Saved solution did not clear');
     const moves = state.moves;
@@ -892,6 +1005,8 @@ $('board').addEventListener('click',event => {
   const cell = event.target.closest('[data-cell]');
   if (cell) choose(Number(cell.dataset.cell));
 });
+$('cascade-continue').addEventListener('click',toggleCascade);
+$('cascade-stop').addEventListener('click',stopCascade);
 $('reset').addEventListener('click',reset);
 window.addEventListener('hashchange',()=>renderRoute());
 renderRoute(true);
