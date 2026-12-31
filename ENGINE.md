@@ -24,7 +24,7 @@ Cells are row-major indices in a fully occupied rectangular board. Shape strings
 1. Check terminal state, orthogonal adjacency, different pieces, frost exposure, and initial match or swap pad. `candidateSwap` is the shared legality predicate for `step` and `legalSwaps`. An invalid move consumes neither a turn nor any refill.
 2. Swap pieces and moving identity marks. Resolve the union of matching runs. Each ordinary clear counts each position once and can trigger one simultaneous heavy impact sub-wave. Impact settling is not another ordinary match; subsequent actual matches may trigger weight.
 3. If present, advance the track exactly once after all initial clears settle, then resolve any resulting matches/impacts. Track motion does not consume refills.
-4. Arm each portal pair whose entry tile was cleared during the initial or track-triggered cascade (including impacts). After settling, all armed pairs exchange their occupants simultaneously (endpoints must be disjoint). Emit a non-clear `kind:"portal"` event with two `shifts` per activated pair, carrying cargo/frost without consuming refills or hitting positional marks. Resolve any resulting matches/impacts; they may arm other pairs not previously activated this move. Each pair fires at most once per turn. A quiet swap or subsequent Wishwell intake does not activate portals. Legacy `portal` denotes a singleton and behaves identically to `portals: [pair]`.
+4. Arm each portal pair whose entry tile was cleared during the initial or track-triggered cascade (including impacts). After settling, all armed pairs exchange their occupants simultaneously (endpoints must be disjoint). Emit a non-clear `kind:"portal"` event with two `shifts` per activated pair, carrying cargo/frost without consuming refills or hitting positional marks. Resolve any resulting matches/impacts; they may arm other pairs not previously activated this move. Each pair fires at most once per turn. A quiet swap or subsequent Wishwell intake does not activate portals. Legacy `portal` input denotes a singleton and behaves identically to `portals: [pair]`. Published levels and new creator exports use only the array; old creator drafts/snapshots migrate at the import/load boundary.
 5. If present, the Wishwell eats the single settled occupant exactly once. Normal clear effects apply; only this event counts toward the well menu, and it does not directly trigger heavy impact. Resolve resulting ordinary matches/impacts without another track advance or intake.
 6. If present, warmth thaws coated pieces resting on warm tiles at the final settled positions. Emit a non-clear `kind:"thaw"` event with `thawed` position list and unchanged board, refill counters, cargo and goals other than frost. Transit and initial placement never thaw.
 7. Check terminal outcome only after the full move settles. Even a temporarily satisfied goal can be lost in a later wave. A nonmatching pad move has a recorded post-swap snapshot even when no clear wave exists. On dry match-required levels a surviving cargo cannot move upward over a complete turn: an upward swap either matches the cargo and loses it or clears the displaced shape directly beneath it, so it falls back. If its settled row is below the flag, mark `delivery.pastGoal` and end the attempt; the cargo remains visible. `cargoCannotRise` conservatively exempts water, tracks, swap pads and portals from this sufficient impossibility test. Whenever a new movement mechanic is introduced, review the invariant and add a real recoverability test. Never infer impossibility merely from the absence of a currently legal upward swap. For match-only collections, every clear of a given shape contains at least three pieces, so an exact positive remainder of one or two is impossible. Mark its goal index in `impossibleCollections` only after settling (or at reset if a level starts with such a count). `collectionClearsAtLeastThree` conservatively exempts any trapezoid palette or active Wishwell because they can remove individual pieces; review it when adding any mechanic that can clear fewer than three. At-least or fulfilled exact goals are unaffected; transportation alone cannot change the bound.
@@ -53,3 +53,23 @@ Both goals use the same serialized creator schema and engine validation.
 - Keep it opt-in; don't change seed generation/refill order or old puzzles invisibly. Reject undefined combinations explicitly instead of inventing conflicting behavior.
 - Build the smallest puzzle that makes the new rule earn its place. Check optimal histories and slower medal witnesses; use ablation where it isolates a genuine effect.
 - Add a focused test for the mechanism, invalid configurations, recorded vs fast-state equality, and meaningful combinations. Independent geometry/identity oracles and fixed-walk invariants catch drift that comparing the shared engine with itself cannot. Run `npm run build && npm run check` and test the generated HTML in a real browser, including cancellation and reduced motion.
+
+## Creator edit transactions
+
+`src/creator-model.js` holds the pure stroke and water/refill transforms.
+A pointer gesture previews a working draft; the editor commits it and
+records the previous draft only once when the pointer is released. A
+cancelled gesture discards the preview. Ordinary brushes interpolate
+crossed cells; toggles add or remove according to the first tile and
+never toggle again on revisit. Cargo and portal gestures fix an anchor
+and move only the preview endpoint, with distinct portal endpoints
+enforced. Erasing a portal endpoint or track tile removes the entire
+pair or loop rather than creating an invalid partial mechanic.
+
+Water controls use the same zero-based waterline and independent
+source addressing as the engine. Enlarging the active source family
+adds empty bottom prefixes; disabling water preserves top prefixes and
+coats and explicitly confirms authored bottom data loss with backup.
+Refill slot buttons set or remove only the indexed frost coating, not
+its seeded shape or refill prefix. The first nine positions per source
+are visually editable; later coatings remain available in advanced JSON.

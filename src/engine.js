@@ -230,8 +230,9 @@ export const CASCADE_LIMIT = 1000;
 export const UNRESOLVED_PREVIEW = 12;
 export function createGame(level, options) {
   validateLevel(level, options);
-  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal} = level;
+  const {width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = []} = level;
   const pads = new Set(freeSwapCells);
+  const pairs=portalPairs(level);
   const pattern = level.pattern ?? [];
   // Count from each actual board, including intermediate animation snapshots;
   // do not latch progress when a pattern temporarily appears during a wave.
@@ -337,7 +338,7 @@ export function createGame(level, options) {
     let impactWave = false;
     let advanceTrack = trackSteps.length > 0;
     let intakePending = Boolean(wishwell), wellWave = false;
-    const pairs=portalPairs(level), armed=new Set(), usedPairs=new Set();
+    const armed=new Set(), usedPairs=new Set();
     let checkPortal = pairs.length > 0;
     while (hits.size || advanceTrack || checkPortal || intakePending) {
       if (!hits.size && advanceTrack) {

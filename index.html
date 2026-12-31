@@ -273,17 +273,33 @@
 .creator-fields label{display:grid!important}
 #creator-palette,.creator-tools,.creator-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 #creator-palette label{font-size:14px}
-.creator-tools button{min-height:38px}
+.creator-tools button{min-height:38px;touch-action:manipulation}
 .creator-tools button[aria-pressed=true]{outline:2px solid var(--selection);background:var(--tile)}
 .creator-tools input{max-width:60px}
 .creator-brush{display:inline-flex;gap:5px;align-items:center}
 .creator-brush .shape,.creator-refill .shape{width:18px;flex:0 0 18px}
 .creator-scroll{overflow:auto;max-width:100%;padding:3px}
-#creator-board{max-width:560px;margin:auto}
+#creator-board{max-width:560px;margin:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#creator-pan-label[hidden]{display:none!important}
+#creator-pan-label{font-size:13px;margin:3px 0}
+#creator-screen #creator-pan{accent-color:var(--selection);min-width:0;flex:1;padding:0}
+.creator-water-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:6px 0}
+.creator-water-controls select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--edge);border-radius:5px;padding:5px}
+.creator-queue-group{margin:8px 0 12px}
+.creator-queue-group h3{font-size:14px;margin:2px 0;color:var(--ink)}
+.creator-refill-slot{touch-action:manipulation;display:grid;place-items:center;position:relative;gap:1px;min-width:31px;height:38px;padding:2px;border:1px solid var(--edge);border-radius:5px;background:var(--tile);color:var(--ink)}
+.creator-refill-slot[aria-pressed=true]{background:var(--frost-fill);border:2px solid var(--frost-edge)}
+.creator-refill-slot small{font-size:9px;line-height:1}
+.creator-refill-slot .queue-frost-badge{top:0;right:0}
+.creator-refill-slot .shape{width:17px}
+.creator-refill-slot:first-of-type{border-color:var(--selection)}
+
+.creator-mark[hidden],.pattern-badge[hidden]{display:none!important}
 .creator-mark{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:9px;font-weight:800;background:var(--surface);line-height:1.2;pointer-events:none}
 .creator-collection{display:flex;align-items:center;gap:12px;margin:4px 0}
 .creator-collection input[type=number]{max-width:75px}
-.creator-refill{display:flex;gap:5px;align-items:center;margin:5px 0;flex-wrap:wrap}
+.creator-refill{display:grid;grid-template-columns:76px repeat(9,minmax(0,1fr));gap:4px;align-items:center;margin:5px 0;max-width:480px}
+@media(max-width:480px){.creator-refill{grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;margin:8px 0}.creator-refill b{grid-column:1/-1}.creator-refill-slot{min-width:0}}
 .creator-refill b{min-width:76px;font-size:13px}
 .creator-recovery{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:end}
 .creator-recovery label{min-width:0;flex:1 1 200px;display:grid!important}
@@ -411,8 +427,14 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       <button type="button" data-brush="layer">Layer</button><button type="button" data-brush="bubble">Bubble</button><label>Hits <input id="creator-hits" type="number" min="1" max="99" value="1"></label><button type="button" data-brush="protect">Protect</button><button type="button" data-brush="frost">Frost</button><button type="button" data-brush="warm">Warmth</button><button type="button" data-brush="pad">Swap pad</button><button type="button" data-brush="cargo">Cargo pair</button><button type="button" data-brush="portal">Portal pair</button><button type="button" data-brush="erase">Erase marks</button>
       </div>
       <p class="sub" id="creator-brush-label">Brush: layer</p>
-      <div class="creator-scroll"><div id="creator-board" class="board"></div></div>
-      <details><summary>Upcoming refills (first 9 per source)</summary><div id="creator-queue"></div></details>
+      <div class="creator-water-controls">
+        <label><input id="creator-water" type="checkbox"> Water</label>
+        <label>Waterline <select id="creator-waterline" disabled></select></label>
+      </div>
+      <p class="sub" id="creator-water-note">Dry board: only top refills are active.</p>
+      <label id="creator-pan-label" hidden>Pan wide board <input id="creator-pan" type="range" min="0" max="0" value="0"></label>
+      <div id="creator-scroll" class="creator-scroll"><div id="creator-board" class="board"></div></div>
+      <details><summary>Upcoming refills (first 9 per source)</summary><p class="sub" id="creator-queue-note"></p><div id="creator-queue"></div></details>
     </fieldset>
     <fieldset><legend>Goals and move limits</legend>
       <p class="sub">Collection count 0 means no goal. Set gold, silver and bronze in increasing order. A winning key can set gold later.</p>
@@ -421,13 +443,13 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     </fieldset>
   </div>
   <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
-    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
     <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
   <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
   <div class="creator-recovery"><label>Previous drafts <select id="creator-history" aria-label="Recovery history"></select></label><button id="creator-restore" type="button">Restore selected draft</button></div>
-  <p class="sub">Up to eight recent backups are kept locally before major changes.</p>
+  <p class="sub">Up to eight recent backups are kept locally before edits or major changes. Each drag is one edit.</p>
   <p id="creator-key" class="sub"></p>
   <p id="creator-status" role="status"></p>
   <details class="creator-panel"><summary>Import / export level JSON</summary>
@@ -639,8 +661,9 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   var UNRESOLVED_PREVIEW = 12;
   function createGame(level2, options) {
     validateLevel(level2, options);
-    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [], portal } = level2;
+    const { width, height, seed, shapes, targets, collections = [], protectedCells = [], delivery, frostedCells = [], frostedRefills = [], squareBlocks = false, track = [], freeSwapCells = [], wishwell, warmCells = [] } = level2;
     const pads = new Set(freeSwapCells);
+    const pairs = portalPairs(level2);
     const pattern = level2.pattern ?? [];
     const goalSnapshot = (state2, settled) => ({
       ...state2,
@@ -745,7 +768,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       let impactWave = false;
       let advanceTrack = trackSteps.length > 0;
       let intakePending = Boolean(wishwell), wellWave = false;
-      const pairs = portalPairs(level2), armed = /* @__PURE__ */ new Set(), usedPairs = /* @__PURE__ */ new Set();
+      const armed = /* @__PURE__ */ new Set(), usedPairs = /* @__PURE__ */ new Set();
       let checkPortal = pairs.length > 0;
       while (hits.size || advanceTrack || checkPortal || intakePending) {
         if (!hits.size && advanceTrack) {
@@ -1279,7 +1302,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       shapes: [...CLASSIC_SHAPES],
       targets: [],
       delivery: { start: 13, destination: 6 },
-      portal: { entry: 17, exit: 3 },
+      portals: [{ entry: 17, exit: 3 }],
       medals: { gold: 4, silver: 7, bronze: 12 },
       solution: [[6, 10], [14, 18], [9, 13], [6, 7]]
     },
@@ -2046,7 +2069,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       height: 5,
       seed: 559,
       shapes: ["circle", "square", "triangle", "star", "heart"],
-      portal: { "entry": 8, "exit": 28 },
+      portals: [{ "entry": 8, "exit": 28 }],
       targets: [{ "cell": 28, "hits": 1 }, { "cell": 0, "hits": 1 }, { "cell": 23, "hits": 1 }],
       medals: { "gold": 4, "silver": 6, "bronze": 10 },
       solution: [[12, 13], [18, 24], [19, 20], [20, 21]]
@@ -2136,13 +2159,185 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     return tags;
   }
 
+  // src/creator-model.js
+  var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
+  var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function canonicalPortals(raw) {
+    const config = { ...raw };
+    if (config.portal !== void 0) {
+      if (config.portals !== void 0 || !config.portal) throw Error("Invalid portal pair: use portals array or legacy portal, not both.");
+      config.portals = [config.portal];
+    }
+    delete config.portal;
+    return config;
+  }
+  function migrateDraft(raw) {
+    try {
+      return canonicalPortals(raw);
+    } catch {
+      return raw;
+    }
+  }
+  var markFields = { protect: "protectedCells", frost: "frostedCells", warm: "warmCells", pad: "freeSwapCells" };
+  var pairBrush = (brush) => brush === "cargo" || brush === "portal";
+  function traceCells(from, to, width) {
+    let x = from % width, y = Math.floor(from / width), ex = to % width, ey = Math.floor(to / width);
+    const dx = Math.abs(ex - x), dy = -Math.abs(ey - y), sx = x < ex ? 1 : -1, sy = y < ey ? 1 : -1;
+    let err = dx + dy;
+    const cells2 = [];
+    while (true) {
+      cells2.push(y * width + x);
+      if (x === ex && y === ey) return cells2;
+      const twice = 2 * err;
+      if (twice >= dy) {
+        err += dy;
+        x += sx;
+      }
+      if (twice <= dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+  }
+  function filterField(draft, field, keep) {
+    if (Array.isArray(draft[field])) {
+      const remaining = draft[field].filter(keep);
+      if (remaining.length !== draft[field].length) draft[field] = remaining;
+    }
+  }
+  function erase(draft, i) {
+    filterField(draft, "targets", (g) => g.cell !== i);
+    filterField(draft, "pattern", (g) => g.cell !== i);
+    for (const field of Object.values(markFields)) filterField(draft, field, (v) => v !== i);
+    if (draft.delivery && [draft.delivery.start, draft.delivery.destination].includes(i)) delete draft.delivery;
+    filterField(draft, "portals", (p) => p.entry !== i && p.exit !== i);
+    if (draft.track?.includes(i)) delete draft.track;
+    if (draft.wishwell?.cell === i) delete draft.wishwell;
+  }
+  function createBoardStroke(original, opening, brush, start, pending = null, hits = 1) {
+    const base = copy(original), draft = copy(original), seen = /* @__PURE__ */ new Set();
+    let nextPending = pending?.kind === brush ? copy(pending) : null;
+    let message = "", pair = null;
+    const field = markFields[brush], add = field && !base[field]?.includes(start);
+    if (pairBrush(brush)) {
+      const pairs = brush === "cargo" ? base.delivery ? [base.delivery] : [] : base.portals ?? [];
+      const keys = brush === "cargo" ? ["start", "destination"] : ["entry", "exit"];
+      if (nextPending) pair = { anchor: nextPending.cell, pairs, keys, index: null, side: null, hadPending: true };
+      else {
+        const index = pairs.findIndex((p) => keys.some((key) => p[key] === start));
+        if (index >= 0) {
+          const side = keys.find((key) => pairs[index][key] === start);
+          pair = { anchor: pairs[index][keys.find((k) => k !== side)], pairs, keys, index, side, hadPending: false };
+        } else pair = { anchor: start, pairs, keys, index: null, side: null, hadPending: false };
+      }
+    }
+    function setPairs(pairs) {
+      if (brush === "cargo") {
+        if (pairs[0]) draft.delivery = pairs[0];
+        else delete draft.delivery;
+      } else {
+        if (pairs.length || base.portals !== void 0) draft.portals = pairs;
+        else delete draft.portals;
+      }
+    }
+    function visitPair(i, first) {
+      const { anchor, pairs, keys, index, side, hadPending } = pair;
+      const relocating = index !== null, originalEndpoint = relocating ? pairs[index][side] : null;
+      setPairs(copy(pairs));
+      if (relocating && i === originalEndpoint) {
+        nextPending = null;
+        message = "Drag this endpoint to move it.";
+        return;
+      }
+      if (i === anchor) {
+        nextPending = relocating || hadPending && first ? null : { kind: brush, cell: anchor };
+        message = nextPending ? "Select or drag to the " + (brush === "cargo" ? "flag." : "portal exit.") : "Pair placement cancelled.";
+        return;
+      }
+      if (brush === "portal" && pairs.some((p, n) => n !== index && keys.some((k) => p[k] === i))) {
+        nextPending = relocating ? null : { kind: brush, cell: anchor };
+        message = "Portal endpoint occupied. Choose a different tile.";
+        return;
+      }
+      const result = copy(pairs);
+      if (relocating) result[index][side] = i;
+      else if (brush === "cargo") result.splice(0, result.length, { start: anchor, destination: i });
+      else result.push({ entry: anchor, exit: i });
+      setPairs(result);
+      nextPending = null;
+      message = brush === "cargo" ? "Cargo and flag placed." : "Portal pair placed.";
+    }
+    function visit(i) {
+      if (!Number.isInteger(i) || i < 0 || i >= base.width * base.height) return false;
+      if (pair) {
+        visitPair(i, seen.size === 0);
+        seen.add(i);
+        return true;
+      }
+      if (seen.has(i)) return false;
+      seen.add(i);
+      nextPending = null;
+      if (brush.startsWith("shape:")) {
+        const shape = brush.slice(6), current = draft.initialBoard ?? opening;
+        if (current[i] !== shape) {
+          if (!draft.initialBoard) draft.initialBoard = [...opening];
+          draft.initialBoard[i] = shape;
+        }
+      } else if (brush === "layer" || brush === "bubble") {
+        const mode = brush === "bubble" ? "nearby" : "exact", old = draft.targets.find((g) => g.cell === i);
+        if (old?.hits !== hits || (old.mode ?? "exact") !== mode) {
+          draft.targets = draft.targets.filter((g) => g.cell !== i);
+          draft.targets.push({ cell: i, hits, mode });
+        }
+      } else if (brush === "erase") erase(draft, i);
+      else if (field) {
+        const current = draft[field] ?? [];
+        if (add && !current.includes(i)) draft[field] = [...current, i];
+        if (!add && current.includes(i)) draft[field] = current.filter((v) => v !== i);
+      }
+      return true;
+    }
+    visit(start);
+    return { draft, visit, get pending() {
+      return nextPending;
+    }, get message() {
+      return message;
+    }, get changed() {
+      return !same(base, draft);
+    } };
+  }
+  function hasBottomAuthoring(draft) {
+    return Boolean(draft.frostedRefills?.some((r) => r.side === "bottom") || draft.refillPrefixes?.slice(draft.width).some((prefix) => prefix.length));
+  }
+  function withWaterline(draft, waterline) {
+    const next = copy(draft);
+    if (waterline !== void 0) {
+      if (!Number.isInteger(waterline) || waterline < 1 || waterline >= draft.height) throw Error("Water needs both air and submerged rows.");
+      if (draft.shapes.includes("trapezoid")) throw Error("Water and heavy trapezoids cannot be used together yet. Remove trapezoids first.");
+      if (draft.waterline === void 0 && next.refillPrefixes)
+        next.refillPrefixes = [...next.refillPrefixes, ...Array.from({ length: next.width }, () => [])];
+      next.waterline = waterline;
+    } else {
+      delete next.waterline;
+      if (next.refillPrefixes) next.refillPrefixes = next.refillPrefixes.slice(0, next.width);
+      if (next.frostedRefills) next.frostedRefills = next.frostedRefills.filter((r) => r.side !== "bottom");
+    }
+    return next;
+  }
+  function toggleRefillFrost(draft, col, index, side = "top") {
+    if (!Number.isInteger(col) || col < 0 || col >= draft.width || !Number.isSafeInteger(index) || index < 0 || !["top", "bottom"].includes(side) || side === "bottom" && draft.waterline === void 0) throw Error("Inactive refill source.");
+    const entries = draft.frostedRefills ?? [];
+    const isSlot = (r) => r.col === col && r.index === index && (r.side ?? "top") === side;
+    return { ...draft, frostedRefills: entries.some(isSlot) ? entries.filter((r) => !isSlot(r)) : [...entries, { col, index, side }] };
+  }
+
   // src/creator.js
   var KEY = "cascade:creator:v1";
   var HISTORY_KEY = "cascade:creator-history:v1";
   var MAX_HISTORY = 8;
-  var advancedKeys = ["squareBlocks", "waterline", "track", "portal", "portals", "wishwell", "frostedRefills", "refillPrefixes", "pattern", "requireFrostClear"];
-  var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...advancedKeys];
-  var copy = (value) => value === void 0 ? void 0 : JSON.parse(JSON.stringify(value));
+  var advancedKeys = ["squareBlocks", "waterline", "track", "portals", "wishwell", "frostedRefills", "refillPrefixes", "pattern", "requireFrostClear"];
+  var acceptedAdvancedKeys = [...advancedKeys, "portal"];
+  var allowedKeys = ["id", "title", "revision", "width", "height", "seed", "shapes", "targets", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "delivery", "collections", "medals", "solution", "initialBoard", ...acceptedAdvancedKeys];
   function plausibleDraft(raw) {
     return raw && typeof raw === "object" && !Array.isArray(raw) && Array.isArray(raw.shapes) && Array.isArray(raw.targets) && raw.medals && Number.isInteger(raw.width) && raw.width >= 3 && raw.width <= 12 && Number.isInteger(raw.height) && raw.height >= 3 && raw.height <= 12;
   }
@@ -2172,7 +2367,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       },
       restore(index, current, onStorageFailure = () => true) {
         if (!Number.isInteger(index) || !records[index]) return null;
-        const restored = copy(records[index].draft), next = copy(records);
+        const restored = migrateDraft(copy(records[index].draft)), next = copy(records);
         next[index] = { reason: "Before restore", draft: copy(current) };
         if (!write(next) && !onStorageFailure()) return null;
         records = next;
@@ -2183,7 +2378,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   var defaultDraft = () => ({ id: "custom-draft", title: "My puzzle", revision: 1, width: 5, height: 5, seed: 9, shapes: [...CLASSIC_SHAPES], targets: [{ cell: 0, hits: 1 }, { cell: 24, hits: 1 }], medals: { gold: 12, silver: 20, bronze: 40 } });
   function normalizeDraft(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Expected a level object.");
-    const config = Object.fromEntries(allowedKeys.filter((k) => Object.hasOwn(value, k)).map((k) => [k, copy(value[k])]));
+    const config = canonicalPortals(Object.fromEntries(allowedKeys.filter((k) => Object.hasOwn(value, k)).map((k) => [k, copy(value[k])])));
     config.id = "custom-draft";
     config.revision = 1;
     if (typeof config.title !== "string" || config.title.length > 100) throw Error("Use a title of up to 100 characters.");
@@ -2209,7 +2404,12 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
   function loadDraft(storage2) {
     try {
       const raw = JSON.parse(storage2?.getItem(KEY));
-      if (plausibleDraft(raw)) return { ...defaultDraft(), ...raw, id: "custom-draft", revision: 1 };
+      if (plausibleDraft(raw)) {
+        const candidate = { ...defaultDraft(), ...raw, id: "custom-draft", revision: 1 };
+        const migrated = migrateDraft(candidate);
+        if (!same(candidate, migrated)) saveDraft(storage2, migrated);
+        return migrated;
+      }
     } catch {
     }
     return defaultDraft();
@@ -2227,12 +2427,12 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     if (cls) n.className = cls;
     return n;
   }
-  var toggle = (a, i) => a.includes(i) ? a.filter((x) => x !== i) : [...a, i];
   function createEditor(storage2, onPlay, onBack) {
-    let draft = loadDraft(storage2), brush = "layer", board = [];
+    let draft = loadDraft(storage2), brush = "layer", board = [], pending = null, stroke = null, cellNodes = [];
     const history = createDraftHistory(storage2);
     const form = $("creator-form"), advanced = $("creator-advanced"), json = $("creator-json");
-    let pendingCargo = null, pendingPortal = null;
+    const root = $("creator-board"), scroll = $("creator-scroll"), queue = $("creator-queue");
+    let preview = null, refillTap = null;
     const status = (text, ok = false) => {
       $("creator-status").textContent = text;
       $("creator-status").dataset.ok = String(ok);
@@ -2258,97 +2458,171 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       });
       select.disabled = $("creator-restore").disabled = !records.length;
     }
-    function previewGame() {
-      return createGame({ id: "preview", title: "Preview", revision: 1, width: draft.width, height: draft.height, seed: draft.seed, shapes: draft.shapes, targets: [{ cell: 0, hits: 1 }], medals: { gold: 1, silver: 2, bronze: 3 }, squareBlocks: draft.squareBlocks ?? false, waterline: draft.waterline, refillPrefixes: draft.refillPrefixes }, { allowDraft: true });
+    function syncDraftControls() {
+      advanced.value = JSON.stringify(Object.fromEntries(acceptedAdvancedKeys.filter((k) => draft[k] !== void 0).map((k) => [k, draft[k]])), null, 2);
+      $("creator-key").textContent = draft.solution ? "Saved key: " + draft.solution.length + " moves" : "No solution key yet";
+      renderHistory();
+    }
+    function previewGame(config = draft, checkAdvanced = false) {
+      const spec = { id: "preview", title: "Preview", revision: 1, width: config.width, height: config.height, seed: config.seed, shapes: config.shapes, targets: [{ cell: 0, hits: 1 }], medals: { gold: 1, silver: 2, bronze: 3 }, squareBlocks: config.squareBlocks ?? false, waterline: config.waterline, refillPrefixes: config.refillPrefixes };
+      if (checkAdvanced) {
+        for (const key of advancedKeys) if (config[key] !== void 0) spec[key] = config[key];
+      }
+      return createGame(spec, { allowDraft: true });
+    }
+    function renderCells() {
+      const view = stroke?.model.draft ?? draft, marksPending = stroke ? stroke.model.pending : pending;
+      const opening = view.initialBoard ?? board, pairs = Array.isArray(view.portals) ? view.portals : [];
+      cellNodes.forEach(({ cell, piece, marker, badge, desired }, i) => {
+        const shape = opening[i];
+        piece.dataset.kind = shape;
+        const target = view.targets?.find((g) => g.cell === i), goal = view.pattern?.find((g) => g.cell === i), marks = [];
+        cell.className = "cell";
+        badge.hidden = !goal;
+        if (goal) {
+          cell.classList.add("pattern-cell");
+          desired.dataset.kind = goal.shape;
+        }
+        if (target) {
+          cell.classList.add("target");
+          if (target.mode === "nearby") cell.classList.add("nearby");
+          marks.push((target.mode === "nearby" ? "B" : "L") + target.hits);
+        }
+        if (view.protectedCells?.includes(i)) {
+          cell.classList.add("protected");
+          marks.push("\u25C7");
+        }
+        if (view.frostedCells?.includes(i)) {
+          cell.classList.add("frosted");
+          marks.push("\u2744");
+        }
+        if (view.warmCells?.includes(i)) marks.push("\u263C");
+        if (view.freeSwapCells?.includes(i)) marks.push("\u2194");
+        if (view.delivery?.start === i || marksPending?.kind === "cargo" && marksPending.cell === i) marks.push("\u25CB");
+        if (view.delivery?.destination === i) marks.push("\u2691");
+        if (view.track?.includes(i)) marks.push(String(view.track.indexOf(i) + 1));
+        for (const [n, pair] of pairs.entries()) {
+          if (pair?.entry === i) marks.push("IN" + (n + 1));
+          if (pair?.exit === i) marks.push("OUT" + (n + 1));
+        }
+        if (marksPending?.kind === "portal" && marksPending.cell === i) marks.push("IN" + (pairs.length + 1) + "?");
+        if (view.wishwell?.cell === i) marks.push("\u2727");
+        if (isUnderwater(view, i)) {
+          cell.classList.add("underwater");
+          if (Math.floor(i / view.width) === view.waterline) cell.classList.add("water-surface");
+        }
+        marker.textContent = marks.join(" ");
+        marker.hidden = !marks.length;
+        cell.setAttribute("aria-label", "Row " + (Math.floor(i / view.width) + 1) + ", column " + (i % view.width + 1) + ", " + shape + (marks.length ? ", " + marks.join(" ") : "") + (goal ? ", goal " + goal.shape : ""));
+      });
+    }
+    function updatePan() {
+      const pan = $("creator-pan"), max = Math.max(0, scroll.scrollWidth - scroll.clientWidth);
+      $("creator-pan-label").hidden = max === 0;
+      pan.max = max;
+      pan.value = scroll.scrollLeft;
+    }
+    $("creator-pan").oninput = () => {
+      scroll.scrollLeft = Number($("creator-pan").value);
+    };
+    scroll.addEventListener("scroll", updatePan, { passive: true });
+    window.addEventListener("resize", updatePan);
+    function renderQueue() {
+      queue.replaceChildren();
+      if (!preview) return;
+      const coats = draft.frostedRefills ?? [], hiddenCoats = coats.filter((r) => r.index >= 9).length;
+      $("creator-queue-note").textContent = "Click a refill to toggle frost. 1 is next; 9 is furthest." + (hiddenCoats ? " " + hiddenCoats + " additional frozen refill(s) beyond the preview remain in advanced JSON." : "");
+      for (const side of hasWater(draft) ? ["top", "bottom"] : ["top"]) {
+        const group = el("section", void 0, "creator-queue-group");
+        group.append(el("h3", side === "top" ? "Top \xB7 falling \u2193" : "Bottom \xB7 floating \u2191"));
+        for (let col = 0; col < draft.width; col++) {
+          const line = el("div", void 0, "creator-refill");
+          line.append(el("b", "Column " + (col + 1)));
+          for (let index = 0; index < 9; index++) {
+            const source = col + (side === "bottom" ? draft.width : 0), kind = preview.refillAt(source, index);
+            const coated = coats.some((r) => r.col === col && r.index === index && (r.side ?? "top") === side);
+            const button = el("button", void 0, "creator-refill-slot");
+            button.type = "button";
+            Object.assign(button.dataset, { refillCol: col, refillIndex: index, refillSide: side });
+            button.setAttribute("aria-pressed", String(coated));
+            button.classList.toggle("queue-frosted", coated);
+            button.setAttribute("aria-label", side + " column " + (col + 1) + " refill " + (index + 1) + (index === 0 ? " (next)" : "") + ": " + kind + (coated ? ", frost-coated" : ", bare"));
+            const shape = el("span", void 0, "shape");
+            shape.dataset.kind = kind;
+            const position = el("small", String(index + 1));
+            const badge = el("span", "\u2745", "queue-frost-badge");
+            badge.hidden = !coated;
+            badge.setAttribute("aria-hidden", "true");
+            button.append(position, shape, badge);
+            line.append(button);
+          }
+          group.append(line);
+        }
+        queue.append(group);
+      }
     }
     function renderBoard(focus) {
-      const root = $("creator-board"), queue = $("creator-queue");
       root.replaceChildren();
       queue.replaceChildren();
+      cellNodes = [];
+      preview = null;
       try {
-        const vg = previewGame();
-        board = draft.initialBoard ?? vg.start().board;
+        preview = previewGame();
+        board = draft.initialBoard ?? preview.start().board;
         if (board.length !== draft.width * draft.height) throw Error("Board dimensions changed. Regenerate the board.");
         root.style.setProperty("--columns", draft.width);
         root.style.minWidth = draft.width * 32 + "px";
-        board.forEach((shape, i) => {
+        cellNodes = board.map((_, i) => {
           const cell = el("button", void 0, "cell");
           cell.type = "button";
           cell.dataset.creatorCell = i;
-          const piece = el("span", void 0, "shape");
-          piece.dataset.kind = shape;
-          cell.append(piece);
-          const target = draft.targets?.find((x) => x.cell === i), marks = [];
-          const goal = draft.pattern?.find((g) => g.cell === i);
-          if (goal) {
-            cell.classList.add("pattern-cell");
-            const badge = el("span", void 0, "pattern-badge"), icon = el("span", void 0, "shape");
-            icon.dataset.kind = goal.shape;
-            badge.append(icon);
-            cell.append(badge);
-          }
-          if (target) {
-            cell.classList.add("target");
-            if (target.mode === "nearby") cell.classList.add("nearby");
-            marks.push((target.mode === "nearby" ? "B" : "L") + target.hits);
-          }
-          if (draft.protectedCells?.includes(i)) {
-            cell.classList.add("protected");
-            marks.push("\u25C7");
-          }
-          if (draft.frostedCells?.includes(i)) {
-            cell.classList.add("frosted");
-            marks.push("\u2744");
-          }
-          if (draft.warmCells?.includes(i)) marks.push("\u263C");
-          if (draft.freeSwapCells?.includes(i)) marks.push("\u2194");
-          if (draft.delivery?.start === i || pendingCargo === i) marks.push("\u25CB");
-          if (draft.delivery?.destination === i) marks.push("\u2691");
-          if (draft.track?.includes(i)) marks.push(String(draft.track.indexOf(i) + 1));
-          const pairs = portalPairs(draft);
-          for (const [n, pair] of pairs.entries()) {
-            if (pair.entry === i) marks.push("IN" + (n + 1));
-            if (pair.exit === i) marks.push("OUT" + (n + 1));
-          }
-          if (pendingPortal === i) marks.push("IN" + (pairs.length + 1) + "?");
-          if (draft.wishwell?.cell === i) marks.push("\u2727");
-          if (draft.waterline !== void 0 && Math.floor(i / draft.width) >= draft.waterline) cell.classList.add("underwater");
-          const marker = el("small", marks.join(" "), "creator-mark");
-          cell.append(marker);
-          cell.setAttribute("aria-label", "Row " + (Math.floor(i / draft.width) + 1) + ", column " + (i % draft.width + 1) + ", " + shape + ", " + marks.join(" ") + (goal ? ", goal " + goal.shape : ""));
+          const piece = el("span", void 0, "shape"), marker = el("small", "", "creator-mark"), badge = el("span", void 0, "pattern-badge"), desired = el("span", void 0, "shape");
+          badge.append(desired);
+          cell.append(piece, badge, marker);
           root.append(cell);
+          return { cell, piece, marker, badge, desired };
         });
-        for (let n = 0; n < sourceCount(draft); n++) {
-          const line = el("div", void 0, "creator-refill");
-          line.append(el("b", (n < draft.width ? "Top " : "Bottom ") + (n % draft.width + 1)));
-          for (let j = 0; j < 9; j++) {
-            const piece = el("span", void 0, "shape");
-            piece.dataset.kind = vg.refillAt(n, j);
-            piece.title = piece.dataset.kind;
-            line.append(piece);
-          }
-          queue.append(line);
-        }
-        if (focus !== void 0) root.querySelector('[data-creator-cell="' + focus + '"]')?.focus({ preventScroll: true });
+        renderCells();
+        renderQueue();
+        updatePan();
+        if (focus !== void 0) cellNodes[focus]?.cell.focus({ preventScroll: true });
         if (matched(draft, board).size) status("Opening contains a match. Paint a different shape before playtesting.");
+        if (draft.portal !== void 0) status("Legacy and current portal fields conflict. Resolve them in advanced JSON.");
       } catch (e) {
+        board = [];
         status(e.message);
       }
     }
-    function renderBrush() {
+    function renderBrush(rebuild = true) {
       const paint = $("creator-paint");
-      paint.replaceChildren();
-      for (const shape of draft.shapes) {
-        const button = el("button", void 0, "creator-brush");
-        button.type = "button";
-        button.dataset.brush = "shape:" + shape;
-        const icon = el("span", void 0, "shape");
-        icon.dataset.kind = shape;
-        button.append(icon, el("span", shape));
-        paint.append(button);
+      if (rebuild) {
+        paint.replaceChildren();
+        for (const shape of draft.shapes) {
+          const button = el("button", void 0, "creator-brush");
+          button.type = "button";
+          button.dataset.brush = "shape:" + shape;
+          const icon = el("span", void 0, "shape");
+          icon.dataset.kind = shape;
+          button.append(icon, el("span", shape));
+          paint.append(button);
+        }
       }
       for (const button of form.querySelectorAll("[data-brush]")) button.setAttribute("aria-pressed", String(button.dataset.brush === brush));
-      $("creator-brush-label").textContent = "Brush: " + brush.replace("shape:", "paint ");
+      const hints = { cargo: "Tap start then flag, or drag from start to flag. Drag an existing endpoint to move it.", portal: "Tap entrance then exit, or drag between them. Drag an existing endpoint to move it; erase either to erase the pair.", erase: "Drag to erase marks. Erasing a portal endpoint or track tile removes the whole pair or loop." };
+      $("creator-brush-label").textContent = "Brush: " + brush.replace("shape:", "paint ") + " \xB7 " + (hints[brush] ?? (["protect", "frost", "warm", "pad"].includes(brush) ? "Drag to add or remove, based on the first tile." : "Tap or drag across tiles."));
+    }
+    function renderWater() {
+      const enabled = hasWater(draft), select = $("creator-waterline");
+      $("creator-water").checked = enabled;
+      select.replaceChildren();
+      for (let row = 1; row < draft.height; row++) {
+        const opt = el("option", "After row " + row);
+        opt.value = row;
+        select.append(opt);
+      }
+      select.value = String(draft.waterline ?? Math.floor(draft.height / 2));
+      select.disabled = !enabled;
+      $("creator-water-note").textContent = enabled ? "Rows " + (draft.waterline + 1) + "\u2013" + draft.height + " are underwater. Top refills fall; bottom refills float up." : "Dry board: only top refills are active.";
     }
     function render() {
       for (const key of ["title", "width", "height", "seed"]) $("creator-" + key).value = draft[key];
@@ -2383,15 +2657,44 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         row.append(label, check);
         fields.append(row);
       }
-      advanced.value = JSON.stringify(Object.fromEntries(advancedKeys.filter((k) => draft[k] !== void 0).map((k) => [k, draft[k]])), null, 2);
-      $("creator-key").textContent = draft.solution ? "Saved key: " + draft.solution.length + " moves" : "No solution key yet";
+      syncDraftControls();
       renderBrush();
+      renderWater();
       renderBoard();
-      renderHistory();
+    }
+    function changeWater(waterline) {
+      if (waterline === draft.waterline) return;
+      try {
+        const next = withWaterline(draft, waterline);
+        previewGame(next, true);
+        if (waterline === void 0 && hasBottomAuthoring(draft) && !confirm("Removing water removes authored bottom refill prefixes and frost. Keep a recovery copy and continue?")) {
+          renderWater();
+          return;
+        }
+        if (!protectDraft("Before water change")) {
+          renderWater();
+          return;
+        }
+        draft = next;
+        pending = null;
+        changed();
+        render();
+        status(waterline === void 0 ? "Water disabled; top refills preserved." : "Waterline updated; existing active refills preserved.", true);
+      } catch (e) {
+        renderWater();
+        status(e.message);
+      }
     }
     form.addEventListener("change", (e) => {
-      const t = e.target;
-      const key = t.id.replace("creator-", "");
+      const t = e.target, key = t.id.replace("creator-", "");
+      if (key === "water") {
+        changeWater(t.checked ? Number($("creator-waterline").value) : void 0);
+        return;
+      }
+      if (key === "waterline") {
+        changeWater(Number(t.value));
+        return;
+      }
       if (["title", "seed", "width", "height"].includes(key)) {
         const next = key === "title" ? t.value : Number(t.value);
         if (key !== "title" && (!Number.isInteger(next) || next < Number(t.min) || next > Number(t.max))) {
@@ -2407,7 +2710,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
           }
           draft.targets = [];
           for (const field of ["initialBoard", "refillPrefixes", "frostedRefills", "delivery", "protectedCells", "frostedCells", "warmCells", "freeSwapCells", "portal", "portals", "track", "wishwell", "waterline", "pattern"]) delete draft[field];
-          pendingCargo = pendingPortal = null;
+          pending = null;
         }
         if (key === "seed" && !protectDraft("Before seed change")) {
           render();
@@ -2422,23 +2725,31 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       }
       if (["gold", "silver", "bronze"].includes(key)) {
         draft.medals[key] = Number(t.value);
-        if (key === "gold") changed();
-        else persist();
+        if (key === "gold") {
+          changed();
+          syncDraftControls();
+        } else persist();
         return;
       }
       if (t.closest("#creator-palette")) {
-        const shapes = [...$("creator-palette").querySelectorAll("input:checked")].map((i) => i.value);
+        const checked = [...$("creator-palette").querySelectorAll("input:checked")].map((i) => i.value);
+        const shapes = [...draft.shapes.filter((shape) => checked.includes(shape)), ...checked.filter((shape) => !draft.shapes.includes(shape))];
         if (shapes.length < 3) {
           status("Choose at least three shapes.");
           render();
           return;
         }
-        if (JSON.stringify(shapes) === JSON.stringify(draft.shapes)) return;
+        if (hasWater(draft) && shapes.includes("trapezoid")) {
+          status("Disable water before adding heavy trapezoids.");
+          render();
+          return;
+        }
+        if (same(shapes, draft.shapes)) return;
         const incompatibleBoard = draft.initialBoard?.some((shape) => !shapes.includes(shape));
         const incompatiblePrefixes = draft.refillPrefixes?.some((prefix) => prefix.some((shape) => !shapes.includes(shape)));
-        const removedCollections = draft.collections?.some((g) => !shapes.includes(g.shape)) || draft.pattern?.some((g) => !shapes.includes(g.shape));
+        const removedCollections = draft.collections?.some((g) => !shapes.includes(g.shape)) || draft.pattern?.some((g) => !shapes.includes(g.shape)) || draft.wishwell?.wishes?.some((g) => !shapes.includes(g.shape));
         const removedBlockRule = draft.squareBlocks && !shapes.includes("square");
-        if ((incompatibleBoard || incompatiblePrefixes || removedCollections || removedBlockRule) && !confirm("This palette removes shapes used in the draft. Incompatible opening, refills or collection goals will be cleared. Continue with a recovery backup?")) {
+        if ((incompatibleBoard || incompatiblePrefixes || removedCollections || removedBlockRule) && !confirm("This palette removes shapes used in the draft. Incompatible opening, refills or goals will be cleared. Continue with a recovery backup?")) {
           render();
           return;
         }
@@ -2451,8 +2762,13 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         if (incompatiblePrefixes) delete draft.refillPrefixes;
         draft.collections = (draft.collections ?? []).filter((g) => shapes.includes(g.shape));
         if (draft.pattern) draft.pattern = draft.pattern.filter((g) => shapes.includes(g.shape));
+        if (draft.wishwell) {
+          draft.wishwell.wishes = draft.wishwell.wishes.filter((g) => shapes.includes(g.shape));
+          if (!draft.wishwell.wishes.length) delete draft.wishwell;
+        }
         if (!shapes.includes("square")) delete draft.squareBlocks;
         brush = "layer";
+        pending = null;
         changed();
         render();
         return;
@@ -2460,84 +2776,145 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       if (t.closest("#creator-collections")) {
         draft.collections = draft.shapes.map((shape) => ({ shape, count: Number([...$("creator-collections").querySelectorAll("[data-collection]")].find((i) => i.dataset.collection === shape).value), mode: [...$("creator-collections").querySelectorAll("[data-exact]")].find((i) => i.dataset.exact === shape).checked ? "exact" : "at-least" })).filter((g) => g.count > 0);
         changed();
+        syncDraftControls();
       }
+    });
+    function beginStroke(i, pointerId = null) {
+      if (stroke || !cellNodes[i]) return false;
+      if (draft.portal !== void 0) {
+        status("Resolve conflicting portal fields in advanced JSON first.");
+        return false;
+      }
+      const hits = Number($("creator-hits").value);
+      if (["layer", "bubble"].includes(brush) && (!Number.isInteger(hits) || hits < 1 || hits > 99)) {
+        status("Enter 1\u201399 hits.");
+        return false;
+      }
+      stroke = { model: createBoardStroke(draft, board, brush, i, pending, hits), pointerId, last: i };
+      renderCells();
+      return true;
+    }
+    function visitCell(i) {
+      if (!stroke || i === stroke.last) return;
+      const cells2 = stroke.last === null || pairBrush(brush) ? [i] : traceCells(stroke.last, i, draft.width);
+      for (const cell of cells2) stroke.model.visit(cell);
+      stroke.last = i;
+      renderCells();
+    }
+    function finishStroke(cancel = false) {
+      if (!stroke) return;
+      const { model, pointerId, last } = stroke;
+      stroke = null;
+      if (pointerId !== null && root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
+      if (!cancel) {
+        pending = model.pending;
+        if (model.changed) {
+          const durable = history.remember(draft, "Before " + brush.replace("shape:", "paint ") + " stroke");
+          draft = model.draft;
+          changed();
+          syncDraftControls();
+          if (!durable) status("Edited; recovery history is session-local.", true);
+          else if (model.message) status(model.message, true);
+          else if (matched(draft, draft.initialBoard ?? board).size) status("Opening contains a match. Paint a different shape before playtesting.");
+          else status("Draft saved.", true);
+        } else if (model.message) status(model.message, true);
+      } else status("Stroke cancelled; draft unchanged.", true);
+      renderCells();
+      if (last !== null) cellNodes[last]?.cell.focus({ preventScroll: true });
+    }
+    function pointCell(event) {
+      const element2 = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-creator-cell]");
+      if (element2 && root.contains(element2)) return Number(element2.dataset.creatorCell);
+      return null;
+    }
+    root.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      const i = pointCell(e);
+      if (i === null || !beginStroke(i, e.pointerId)) return;
+      e.preventDefault();
+      try {
+        root.setPointerCapture(e.pointerId);
+      } catch {
+      }
+    });
+    root.addEventListener("pointermove", (e) => {
+      if (!stroke || stroke.pointerId !== e.pointerId) return;
+      e.preventDefault();
+      const events = e.getCoalescedEvents?.() ?? [];
+      for (const point of events.length ? [...events, e] : [e]) {
+        const i = pointCell(point);
+        if (i !== null) visitCell(i);
+        else {
+          const rect = root.getBoundingClientRect();
+          if (point.clientX < rect.left || point.clientX > rect.right || point.clientY < rect.top || point.clientY > rect.bottom) stroke.last = null;
+        }
+      }
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (!stroke || stroke.pointerId !== e.pointerId) return;
+      const i = pointCell(e);
+      if (i !== null) visitCell(i);
+      finishStroke();
+    });
+    window.addEventListener("pointercancel", (e) => {
+      if (stroke?.pointerId === e.pointerId) finishStroke(true);
+    });
+    root.addEventListener("lostpointercapture", (e) => {
+      if (stroke?.pointerId === e.pointerId) finishStroke(true);
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (stroke) finishStroke(true);
+        pending = null;
+        renderCells();
+      }
+    });
+    function editRefill(refill) {
+      const { refillCol, refillIndex, refillSide } = refill.dataset;
+      const next = toggleRefillFrost(draft, Number(refillCol), Number(refillIndex), refillSide);
+      const durable = history.remember(draft, "Before refill frost");
+      draft = next;
+      changed();
+      syncDraftControls();
+      renderQueue();
+      queue.querySelector('[data-refill-col="' + refillCol + '"][data-refill-index="' + refillIndex + '"][data-refill-side="' + refillSide + '"]')?.focus({ preventScroll: true });
+      status(durable ? "Refill frost updated." : "Refill frost updated; recovery history is session-local.", true);
+    }
+    queue.addEventListener("pointerdown", (e) => {
+      const button = e.target.closest("[data-refill-index]");
+      if (button && e.isPrimary && e.button === 0) refillTap = { button, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    });
+    queue.addEventListener("pointermove", (e) => {
+      if (refillTap?.id === e.pointerId && Math.hypot(e.clientX - refillTap.x, e.clientY - refillTap.y) > 10) refillTap.moved = true;
+    });
+    window.addEventListener("pointerup", (e) => {
+      if (refillTap?.id !== e.pointerId) return;
+      const tap = refillTap;
+      refillTap = null;
+      const under = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-refill-index]");
+      if (!tap.moved && under === tap.button && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 10) editRefill(tap.button);
+    });
+    window.addEventListener("pointercancel", (e) => {
+      if (refillTap?.id === e.pointerId) refillTap = null;
     });
     form.addEventListener("click", (e) => {
       const b = e.target.closest("[data-brush]");
       if (b) {
         if (brush !== b.dataset.brush) {
-          pendingPortal = null;
-          pendingCargo = null;
+          pending = null;
+          brush = b.dataset.brush;
+          renderBrush(false);
+          renderCells();
         }
-        brush = b.dataset.brush;
-        renderBrush();
-        renderBoard();
+        return;
+      }
+      const refill = e.target.closest("[data-refill-index]");
+      if (refill) {
+        if (e.detail === 0) editRefill(refill);
         return;
       }
       const button = e.target.closest("[data-creator-cell]");
-      if (!button) return;
-      const i = Number(button.dataset.creatorCell);
-      if (brush.startsWith("shape:")) {
-        draft.initialBoard = [...board];
-        draft.initialBoard[i] = brush.slice(6);
-      } else if (["layer", "bubble"].includes(brush)) {
-        const hits = Number($("creator-hits").value);
-        if (!Number.isInteger(hits) || hits < 1 || hits > 99) {
-          status("Enter 1\u201399 hits.");
-          return;
-        }
-        const mode = brush === "bubble" ? "nearby" : "exact";
-        draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
-        draft.targets.push({ cell: i, hits, mode });
-      } else if (brush === "erase") {
-        if (draft.pattern) draft.pattern = draft.pattern.filter((g) => g.cell !== i);
-        draft.targets = (draft.targets ?? []).filter((x) => x.cell !== i);
-        for (const k of ["protectedCells", "frostedCells", "warmCells", "freeSwapCells"]) draft[k] = (draft[k] ?? []).filter((v) => v !== i);
-        if (draft.delivery && [draft.delivery.start, draft.delivery.destination].includes(i)) delete draft.delivery;
-        if (portalPairs(draft).some((pair) => [pair.entry, pair.exit].includes(i))) {
-          const pairs = portalPairs(draft).filter((pair) => ![pair.entry, pair.exit].includes(i));
-          delete draft.portal;
-          delete draft.portals;
-          if (pairs.length) draft.portals = pairs;
-        }
-        pendingCargo = pendingPortal = null;
-      } else if (brush === "cargo") {
-        if (pendingCargo === null) {
-          pendingCargo = i;
-          status("Select cargo destination.");
-        } else if (pendingCargo !== i) {
-          draft.delivery = { start: pendingCargo, destination: i };
-          pendingCargo = null;
-        }
-      } else if (brush === "portal") {
-        const pairs = portalPairs(draft);
-        if (pairs.some((pair) => pair.entry === i || pair.exit === i)) {
-          status("Portal endpoints must be distinct. Erase a pair to replace it.");
-          return;
-        }
-        if (pendingPortal === null) {
-          pendingPortal = i;
-          renderBoard(i);
-          status("Select exit for portal " + (pairs.length + 1) + ".");
-          return;
-        }
-        if (pendingPortal === i) {
-          pendingPortal = null;
-          renderBoard(i);
-          status("Portal placement cancelled.");
-          return;
-        }
-        draft.portals = [...pairs, { entry: pendingPortal, exit: i }];
-        delete draft.portal;
-        pendingPortal = null;
-        status("Portal " + draft.portals.length + " added. Select another entrance to add a pair.", true);
-      } else {
-        const k = { protect: "protectedCells", frost: "frostedCells", warm: "warmCells", pad: "freeSwapCells" }[brush];
-        if (k) draft[k] = toggle(draft[k] ?? [], i);
-      }
-      changed();
-      render();
-      $("creator-board").querySelector('[data-creator-cell="' + i + '"]')?.focus({ preventScroll: true });
+      if (button && e.detail === 0 && !stroke && beginStroke(Number(button.dataset.creatorCell))) finishStroke();
     });
     $("creator-regenerate").onclick = () => {
       if (!draft.initialBoard) {
@@ -2553,7 +2930,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     $("creator-new").onclick = () => {
       if (!confirm("Replace the current local draft? A recovery backup will be saved.") || !protectDraft("Before new draft")) return;
       draft = defaultDraft();
-      pendingCargo = pendingPortal = null;
+      pending = null;
       brush = "layer";
       persist();
       render();
@@ -2563,7 +2940,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
       const previous = history.restore(Number($("creator-history").value), draft, () => confirm("Backup could not be saved across reloads. Restore anyway?"));
       if (previous) {
         draft = previous;
-        pendingCargo = pendingPortal = null;
+        pending = null;
         brush = "layer";
         persist();
         render();
@@ -2573,11 +2950,14 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     $("creator-apply").onclick = () => {
       try {
         const obj = JSON.parse(advanced.value);
-        if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((k) => !advancedKeys.includes(k))) throw Error("Use only the listed advanced fields.");
+        if (!obj || typeof obj !== "object" || Array.isArray(obj) || Object.keys(obj).some((k) => !acceptedAdvancedKeys.includes(k))) throw Error("Use only the listed advanced fields.");
+        const normalized = canonicalPortals(obj), next = copy(draft);
+        for (const key of acceptedAdvancedKeys) delete next[key];
+        Object.assign(next, normalized);
+        previewGame(next, true);
         if (!protectDraft("Before advanced rules")) return;
-        for (const key of advancedKeys) delete draft[key];
-        Object.assign(draft, obj);
-        pendingPortal = null;
+        draft = next;
+        pending = null;
         changed();
         render();
         status("Advanced rules applied; playtest validates the full draft.", true);
@@ -2598,7 +2978,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
     };
     $("creator-copy").onclick = async () => {
       try {
-        json.value = JSON.stringify(normalizeDraft(draft), null, 2);
+        json.value = JSON.stringify(normalizeDraft(draft));
         await navigator.clipboard.writeText(json.value);
         status("Copied level JSON.", true);
       } catch (e) {
@@ -2612,7 +2992,7 @@ a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
         const normalized = normalizeDraft(JSON.parse(json.value));
         if (!confirm("Replace the current draft with this import? A recovery backup will be saved.") || !protectDraft("Before import")) return;
         draft = normalized;
-        pendingCargo = pendingPortal = null;
+        pending = null;
         brush = "layer";
         persist();
         render();

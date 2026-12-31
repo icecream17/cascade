@@ -68,8 +68,14 @@
       <button type="button" data-brush="layer">Layer</button><button type="button" data-brush="bubble">Bubble</button><label>Hits <input id="creator-hits" type="number" min="1" max="99" value="1"></label><button type="button" data-brush="protect">Protect</button><button type="button" data-brush="frost">Frost</button><button type="button" data-brush="warm">Warmth</button><button type="button" data-brush="pad">Swap pad</button><button type="button" data-brush="cargo">Cargo pair</button><button type="button" data-brush="portal">Portal pair</button><button type="button" data-brush="erase">Erase marks</button>
       </div>
       <p class="sub" id="creator-brush-label">Brush: layer</p>
-      <div class="creator-scroll"><div id="creator-board" class="board"></div></div>
-      <details><summary>Upcoming refills (first 9 per source)</summary><div id="creator-queue"></div></details>
+      <div class="creator-water-controls">
+        <label><input id="creator-water" type="checkbox"> Water</label>
+        <label>Waterline <select id="creator-waterline" disabled></select></label>
+      </div>
+      <p class="sub" id="creator-water-note">Dry board: only top refills are active.</p>
+      <label id="creator-pan-label" hidden>Pan wide board <input id="creator-pan" type="range" min="0" max="0" value="0"></label>
+      <div id="creator-scroll" class="creator-scroll"><div id="creator-board" class="board"></div></div>
+      <details><summary>Upcoming refills (first 9 per source)</summary><p class="sub" id="creator-queue-note"></p><div id="creator-queue"></div></details>
     </fieldset>
     <fieldset><legend>Goals and move limits</legend>
       <p class="sub">Collection count 0 means no goal. Set gold, silver and bronze in increasing order. A winning key can set gold later.</p>
@@ -78,13 +84,13 @@
     </fieldset>
   </div>
   <details class="creator-panel"><summary>Advanced mechanics / refill prefixes</summary>
-    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>portal</code> (legacy single pair), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
+    <p class="sub">Apply JSON fields: <code>squareBlocks</code> (boolean), <code>waterline</code> (row index), <code>track</code> (closed ordered cell indices), <code>portals</code> (array of {entry,exit}; disjoint endpoints), <code>wishwell</code> ({cell,wishes:[{shape,count}]}), <code>frostedRefills</code> ([{col,index,side}]), <code>pattern</code> ([{cell,shape}], simultaneous settled goal), <code>requireFrostClear</code> (boolean, default true), <code>refillPrefixes</code> (array per source: top columns then bottom, each a list of shape names). Cell indices are zero-based row-major. Prefixes replace the beginning of the fixed seeded stream; the rest remains seeded.</p>
     <textarea id="creator-advanced" aria-label="Advanced mechanic JSON" rows="8" spellcheck="false"></textarea>
     <button id="creator-apply" type="button">Apply advanced fields</button>
   </details>
   <div class="creator-actions"><button id="creator-play" type="button">Playtest</button><button id="creator-new" type="button">New draft</button></div>
   <div class="creator-recovery"><label>Previous drafts <select id="creator-history" aria-label="Recovery history"></select></label><button id="creator-restore" type="button">Restore selected draft</button></div>
-  <p class="sub">Up to eight recent backups are kept locally before major changes.</p>
+  <p class="sub">Up to eight recent backups are kept locally before edits or major changes. Each drag is one edit.</p>
   <p id="creator-key" class="sub"></p>
   <p id="creator-status" role="status"></p>
   <details class="creator-panel"><summary>Import / export level JSON</summary>

@@ -1697,14 +1697,14 @@ test('water can lift cargo to an uphill flag by gravity',()=>{
 
 test('level 26 portal exchanges physical identities after a clear, not just a swap or reset',()=>{
   const level=fixture('test-26',1),game=createGame(level),initial=game.start();
-  assert.deepEqual(level.portal,{entry:17,exit:3});
-  assert(!failed(initial));assert(failed(createGame({...level,portal:undefined}).start()));
+  assert.deepEqual(level.portals,[{entry:17,exit:3}]);
+  assert(!failed(initial));assert(failed(createGame({...level,portals:undefined}).start()));
   assert.equal(game.step(initial,0,0),null);
   const first=game.step(initial,...level.solution[0]);
   assert(!first.waves.some(w=>w.kind==='portal'));
   const second=game.step(first.state,...level.solution[1]),warp=second.waves.find(w=>w.kind==='portal');
   assert(warp);
-  assert(second.waves[0].hits.has(level.portal.entry));
+  assert(second.waves[0].hits.has(level.portals[0].entry));
   assert.equal(matched(level,warp.before.board).size,0);
   assert.deepEqual(warp.shifts,[{from:17,to:3},{from:3,to:17}]);
   assert.equal(warp.before.delivery.cell,17);
@@ -1718,7 +1718,7 @@ test('level 26 portal exchanges physical identities after a clear, not just a sw
   assert.deepEqual(result.counts.slice(0,4).map(c=>c.winning),[0,0,0,3]);
   assert(solved(play(level,level.solution)));
   for(const portal of [null,{}, {entry:17,exit:17},{entry:-1,exit:3},{entry:17,exit:20}]){
-    assert.throws(()=>validateLevel({...level,portal}),/Invalid portal pair/);
+    assert.throws(()=>validateLevel({...level,portals:undefined,portal}),/Invalid portal pair/);
   }
   // A physical frost coating follows the exchange even when two shapes
   // happen to have identical names. No extra refills, hits or thaw.
@@ -1736,7 +1736,7 @@ test('level 26 portal exchanges physical identities after a clear, not just a sw
   }
   const index=turn.waves.findIndex(w=>w.kind==='portal');
   assert(index>0);
-  assert(turn.waves.slice(index+1).some(w=>w.hits.has(level.portal.entry)));
+  assert(turn.waves.slice(index+1).some(w=>w.hits.has(level.portals[0].entry)));
   assert.equal(turn.waves.filter(w=>w.kind==='portal').length,1);
   assert.equal(matched(level,alternate.board).size,0);
 });

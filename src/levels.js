@@ -236,7 +236,7 @@ export const LEVELS = [
     // occupant with a distant exit, lifting the cargo toward the flag.
     id: 'test-26', revision: 1, title: 'level 26',
     width: 4, height: 5, seed: 97, shapes: [...CLASSIC_SHAPES],
-    targets: [], delivery: {start:13,destination:6}, portal: {entry:17,exit:3},
+    targets: [], delivery: {start:13,destination:6}, portals: [{entry:17,exit:3}],
     medals: {gold:4,silver:7,bronze:12},
     solution: [[6,10],[14,18],[9,13],[6,7]],
   },

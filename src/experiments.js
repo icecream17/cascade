@@ -198,7 +198,7 @@ export const EXPERIMENTS = [
     height: 5,
     seed: 559,
     shapes: ["circle","square","triangle","star","heart"],
-    portal: {"entry":8,"exit":28},
+    portals: [{"entry":8,"exit":28}],
     targets: [{"cell":28,"hits":1},{"cell":0,"hits":1},{"cell":23,"hits":1}],
     medals: {"gold":4,"silver":6,"bronze":10},
     solution: [[12,13],[18,24],[19,20],[20,21]],
