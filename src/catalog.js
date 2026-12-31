@@ -29,6 +29,16 @@ export function catalogGroups() {
     {id:'archive',title:'Earlier versions',levels:ARCHIVE,note:'Retired designs. Their medals remain separate.'},
   ];
 }
+// Campaign navigation follows the published order across chapter boundaries.
+// Extra puzzles stay in their own collections, and creator drafts never
+// participate in campaign navigation.
+export function neighborsOf(config) {
+  const group=catalogGroups().find(g=>g.levels.includes(config));
+  if(!group) return {previous:null,next:null};
+  const levels=group.start===undefined?group.levels:LEVELS;
+  const index=levels.indexOf(config);
+  return {previous:levels[index-1]??null,next:levels[index+1]??null};
+}
 // A level URL always uses the version-aware selection key. Screen hashes
 // are separate from level IDs and remain stable after a chapter reorder.
 export function catalogRoute(hash) {

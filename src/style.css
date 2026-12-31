@@ -278,3 +278,47 @@ main[data-large=true]{max-width:min(100%,800px);display:block!important}
 main[data-large=true] .play-area{overflow-x:auto;max-width:100%;min-width:0}
 main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
 @media(max-width:400px){#creator-screen fieldset,.creator-panel{padding:8px}.creator-tools button{font-size:13px}}
+
+/* Campaign overview: numbered targets keep all levels one tap away without
+   repeating every mechanic tag. The detail routes remain available. */
+.chapter-overviews{display:grid;gap:12px}
+.chapter-overview{min-width:0;padding:12px;border-radius:10px;border:1px solid var(--edge);background:var(--surface)}
+.chapter-overview-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.chapter-overview-header h3{margin:0;font-size:17px;line-height:1.2}
+.chapter-details{font-size:13px;font-weight:650;color:var(--selection);white-space:nowrap;text-decoration:none;padding:9px 0}
+.chapter-details:hover{text-decoration:underline}
+.chapter-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(49px,1fr));gap:6px}
+.level-tile{display:grid;place-items:center;align-content:center;min-width:0;min-height:52px;padding:5px 1px;border-radius:6px;border:1px solid var(--edge);color:var(--ink);background:var(--tile);text-decoration:none}
+.level-tile strong{font-size:17px;line-height:1.1}
+.tile-medal{font-size:11px;font-weight:650;line-height:1.35}
+.level-tile[data-medal=gold] .tile-medal{color:var(--mark)}
+.level-tile:is([data-medal=silver],[data-medal=bronze]) .tile-medal{color:var(--success)}
+.level-tile[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
+.level-tile:hover{border-color:var(--selection)}
+a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
+.catalog-header-actions{display:flex;align-items:center;gap:10px}
+.level-picker .level-kicker{flex:1;min-width:0}
+.settings-open{flex:none;width:40px;height:40px;display:grid;place-items:center;font-size:23px;line-height:1;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:6px;cursor:pointer}
+.level-heading{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.level-heading h1{margin:5px 0;min-width:0;overflow-wrap:anywhere}
+.level-nav-top,.level-nav-end{display:flex;gap:6px}
+.level-nav-top[hidden],.level-nav-end[hidden],.level-nav-top a[hidden],.level-nav-end a[hidden]{display:none}
+.level-nav-top{flex:none}
+.level-nav-top a,.level-nav-end a{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:6px;text-decoration:none;display:flex;align-items:center;justify-content:center;min-height:40px;font-weight:650}
+.level-nav-top a{font-size:26px;width:40px;line-height:1}
+.level-nav-end{justify-content:space-between;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid var(--edge)}
+.level-nav-end a{padding:8px 12px;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.level-nav-end a[data-step=next]{margin-left:auto}
+.level-nav-top a:hover,.level-nav-end a:hover,.settings-open:hover{border-color:var(--selection)}
+#settings-dialog{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:10px;padding:18px;width:min(340px,calc(100% - 32px));max-height:calc(100% - 32px);box-shadow:0 8px 30px #0004}
+#settings-dialog:not([open]){display:none}
+#settings-dialog::backdrop{background:#0008}
+#settings-dialog h2{font-size:20px;margin:0 0 14px}
+#settings-dialog label{display:block;font-weight:650;margin:12px 0 4px}
+#settings-dialog select{width:100%;padding:8px;min-height:40px;border:1px solid var(--edge);border-radius:5px;color:var(--ink)}
+#settings-dialog .actions{justify-content:flex-end}
+#settings-close{min-height:40px}
+#game-screen .shape{transition-duration:var(--move-transition,120ms)}
+#game-screen[data-replay=true] .shape{transition-duration:var(--replay-transition,120ms)}
+@media(prefers-reduced-motion:reduce){#game-screen .shape{transition:none}}
+@media(max-width:350px){.catalog-header-actions{gap:5px}.catalog-unlocked{font-size:11px}.chapter-overview{padding:10px}.chapter-levels{gap:5px}}

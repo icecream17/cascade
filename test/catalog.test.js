@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {LEVELS} from '../src/levels.js';
 import {EXPERIMENTS} from '../src/experiments.js';
 import {readFileSync} from 'node:fs';
-import {ARCHIVE,ALL_LEVELS,selectionKey,chapterGroups,mechanicTags,catalogGroups,catalogRoute} from '../src/catalog.js';
+import {ARCHIVE,ALL_LEVELS,selectionKey,chapterGroups,mechanicTags,catalogGroups,catalogRoute,neighborsOf} from '../src/catalog.js';
 import {createProgress} from '../src/progress.js';
 import {createGame,solved,failed} from '../src/engine.js';
 
@@ -105,4 +105,17 @@ for(const level of EXPERIMENTS) test('all test chapter medal lengths: '+level.id
     }
     assert(solved(s)&&!failed(s),level.title+' not solved in '+n);
   }
+});
+
+test('adjacent navigation crosses campaign chapters but never collections',()=>{
+  assert.deepEqual(neighborsOf(LEVELS[0]),{previous:null,next:LEVELS[1]});
+  assert.deepEqual(neighborsOf(LEVELS[9]),{previous:LEVELS[8],next:LEVELS[10]});
+  assert.deepEqual(neighborsOf(LEVELS[10]),{previous:LEVELS[9],next:LEVELS[11]});
+  assert.deepEqual(neighborsOf(LEVELS[24]),{previous:LEVELS[23],next:LEVELS[25]});
+  assert.deepEqual(neighborsOf(LEVELS.at(-1)),{previous:LEVELS.at(-2),next:null});
+  for(const levels of [EXPERIMENTS,ARCHIVE]){
+    assert.deepEqual(neighborsOf(levels[0]),{previous:null,next:levels[1]});
+    assert.deepEqual(neighborsOf(levels.at(-1)),{previous:levels.at(-2),next:null});
+  }
+  assert.deepEqual(neighborsOf({...LEVELS[0]}),{previous:null,next:null});
 });

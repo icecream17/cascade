@@ -285,13 +285,59 @@ main[data-large=true]{max-width:min(100%,800px);display:block!important}
 main[data-large=true] .play-area{overflow-x:auto;max-width:100%;min-width:0}
 main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
 @media(max-width:400px){#creator-screen fieldset,.creator-panel{padding:8px}.creator-tools button{font-size:13px}}
+
+/* Campaign overview: numbered targets keep all levels one tap away without
+   repeating every mechanic tag. The detail routes remain available. */
+.chapter-overviews{display:grid;gap:12px}
+.chapter-overview{min-width:0;padding:12px;border-radius:10px;border:1px solid var(--edge);background:var(--surface)}
+.chapter-overview-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.chapter-overview-header h3{margin:0;font-size:17px;line-height:1.2}
+.chapter-details{font-size:13px;font-weight:650;color:var(--selection);white-space:nowrap;text-decoration:none;padding:9px 0}
+.chapter-details:hover{text-decoration:underline}
+.chapter-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(49px,1fr));gap:6px}
+.level-tile{display:grid;place-items:center;align-content:center;min-width:0;min-height:52px;padding:5px 1px;border-radius:6px;border:1px solid var(--edge);color:var(--ink);background:var(--tile);text-decoration:none}
+.level-tile strong{font-size:17px;line-height:1.1}
+.tile-medal{font-size:11px;font-weight:650;line-height:1.35}
+.level-tile[data-medal=gold] .tile-medal{color:var(--mark)}
+.level-tile:is([data-medal=silver],[data-medal=bronze]) .tile-medal{color:var(--success)}
+.level-tile[aria-current=true]{outline:2px solid var(--selection);outline-offset:-2px}
+.level-tile:hover{border-color:var(--selection)}
+a:focus-visible{outline:2px solid var(--selection);outline-offset:2px}
+.catalog-header-actions{display:flex;align-items:center;gap:10px}
+.level-picker .level-kicker{flex:1;min-width:0}
+.settings-open{flex:none;width:40px;height:40px;display:grid;place-items:center;font-size:23px;line-height:1;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:6px;cursor:pointer}
+.level-heading{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.level-heading h1{margin:5px 0;min-width:0;overflow-wrap:anywhere}
+.level-nav-top,.level-nav-end{display:flex;gap:6px}
+.level-nav-top[hidden],.level-nav-end[hidden],.level-nav-top a[hidden],.level-nav-end a[hidden]{display:none}
+.level-nav-top{flex:none}
+.level-nav-top a,.level-nav-end a{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:6px;text-decoration:none;display:flex;align-items:center;justify-content:center;min-height:40px;font-weight:650}
+.level-nav-top a{font-size:26px;width:40px;line-height:1}
+.level-nav-end{justify-content:space-between;flex-wrap:wrap;margin-top:14px;padding-top:10px;border-top:1px solid var(--edge)}
+.level-nav-end a{padding:8px 12px;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.level-nav-end a[data-step=next]{margin-left:auto}
+.level-nav-top a:hover,.level-nav-end a:hover,.settings-open:hover{border-color:var(--selection)}
+#settings-dialog{color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:10px;padding:18px;width:min(340px,calc(100% - 32px));max-height:calc(100% - 32px);box-shadow:0 8px 30px #0004}
+#settings-dialog:not([open]){display:none}
+#settings-dialog::backdrop{background:#0008}
+#settings-dialog h2{font-size:20px;margin:0 0 14px}
+#settings-dialog label{display:block;font-weight:650;margin:12px 0 4px}
+#settings-dialog select{width:100%;padding:8px;min-height:40px;border:1px solid var(--edge);border-radius:5px;color:var(--ink)}
+#settings-dialog .actions{justify-content:flex-end}
+#settings-close{min-height:40px}
+#game-screen .shape{transition-duration:var(--move-transition,120ms)}
+#game-screen[data-replay=true] .shape{transition-duration:var(--replay-transition,120ms)}
+@media(prefers-reduced-motion:reduce){#game-screen .shape{transition:none}}
+@media(max-width:350px){.catalog-header-actions{gap:5px}.catalog-unlocked{font-size:11px}.chapter-overview{padding:10px}.chapter-levels{gap:5px}}
 </style>
 </head>
 <body>
 <main id="game-screen" hidden>
   <header>
-    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span></div>
-    <h1 id="level-title" tabindex="-1">Cascade</h1>
+    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span><button type="button" class="settings-open" aria-label="Settings" title="Settings">⚙︎</button></div>
+    <div class="level-heading"><h1 id="level-title" tabindex="-1">Cascade</h1>
+      <nav id="level-nav-top" class="level-nav-top" aria-label="Adjacent levels" hidden><a data-step="previous" aria-label="Previous level">‹</a><a data-step="next" aria-label="Next level">›</a></nav>
+    </div>
     <p id="instructions"></p>
     <aside id="special-rules" aria-label="Special rules" hidden></aside>
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
@@ -318,12 +364,13 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
   <p id="solution-note" class="sub">Solution replay starts from reset and does not earn medals.</p>
   <div class="medals" id="medals" aria-label="Medal move limits"></div>
   <div id="best" role="status"></div>
+  <nav id="level-nav-end" class="level-nav-end" aria-label="Keep playing" hidden><a data-step="previous"></a><a data-step="next"></a></nav>
   </div>
 </main>
 <section id="level-catalog" aria-label="Level selection">
   <div class="catalog-header">
     <div class="catalog-brand"><span class="catalog-logo" aria-hidden="true"><span class="shape" data-kind="circle"></span><span class="shape" data-kind="square"></span><span class="shape" data-kind="triangle"></span><span class="shape" data-kind="star"></span></span><h1>Cascade</h1></div>
-    <span class="catalog-unlocked">All levels unlocked</span>
+    <div class="catalog-header-actions"><span class="catalog-unlocked">All levels unlocked</span><button type="button" class="settings-open" aria-label="Settings" title="Settings">⚙︎</button></div>
   </div>
   <div id="catalog-content"></div>
 </section>
@@ -370,6 +417,15 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     <div class="creator-actions"><button id="creator-export" type="button">Export JSON</button><button id="creator-copy" type="button">Copy JSON</button><button id="creator-import" type="button">Import JSON</button></div>
   </details>
 </section>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <label for="move-speed">Move animations</label>
+  <select id="move-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select>
+  <label for="replay-speed">Solution replay animations</label>
+  <select id="replay-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select>
+  <p class="sub">Saved on this device. Replay is slower than regular play by default. Reduced-motion preferences are respected.</p>
+  <div class="actions"><button type="button" id="settings-close">Done</button></div>
+</dialog>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
   <p id="solution-confirm-text">This starts over and plays the moves that solve the puzzle. It won’t earn a medal.</p>
@@ -1879,6 +1935,13 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       { id: "archive", title: "Earlier versions", levels: ARCHIVE, note: "Retired designs. Their medals remain separate." }
     ];
   }
+  function neighborsOf(config) {
+    const group = catalogGroups().find((g) => g.levels.includes(config));
+    if (!group) return { previous: null, next: null };
+    const levels = group.start === void 0 ? group.levels : LEVELS;
+    const index = levels.indexOf(config);
+    return { previous: levels[index - 1] ?? null, next: levels[index + 1] ?? null };
+  }
   function catalogRoute(hash) {
     const path = hash.replace(/^#/, "");
     const group = catalogGroups().find((g) => g.id === path);
@@ -2449,6 +2512,34 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     return { best, record };
   }
 
+  // src/settings.js
+  var KEY3 = "cascade:settings:v1";
+  var SPEEDS = Object.freeze({ slow: 1.6, normal: 1, fast: 0.5, instant: 0 });
+  var DEFAULTS = Object.freeze({ move: "normal", replay: "normal" });
+  var valid = (value) => typeof value === "string" && Object.hasOwn(SPEEDS, value);
+  function createSettings(storage2) {
+    let saved;
+    try {
+      saved = JSON.parse(storage2?.getItem(KEY3) ?? "null");
+    } catch {
+    }
+    const choices = { ...DEFAULTS };
+    for (const key of Object.keys(choices)) if (valid(saved?.[key])) choices[key] = saved[key];
+    return {
+      get: (key) => choices[key],
+      set(key, value) {
+        if (!Object.hasOwn(choices, key) || !valid(value)) return false;
+        choices[key] = value;
+        try {
+          storage2?.setItem(KEY3, JSON.stringify(choices));
+        } catch {
+        }
+        return true;
+      },
+      duration: (ms, replay2 = false) => Math.round(ms * SPEEDS[choices[replay2 ? "replay" : "move"]])
+    };
+  }
+
   // src/replay-motion.js
   var translate = (x, y) => `translate(${x}px,${y}px)`;
   function playReplayBatch({ board, cells: cells2, width, entries, hidden = [], cue = [], duration, kind }) {
@@ -2579,6 +2670,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
   } catch {
   }
   var progress = createProgress(storage, ALL_LEVELS);
+  var settings = createSettings(storage);
   var ids = /* @__PURE__ */ new Set();
   for (const config of ALL_LEVELS) {
     validateLevel(config);
@@ -2638,6 +2730,35 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     if (window.location.hash === hash) renderRoute();
     else window.location.hash = hash;
   }
+  var levelHref = (config) => "#level=" + encodeURIComponent(selectionKey(config));
+  function chapterOverview(group) {
+    const section = element("section", "chapter-overview");
+    section.dataset.group = group.id;
+    const header = element("div", "chapter-overview-header");
+    const title = element("h3", null, group.title);
+    const summary = element("span", "chapter-progress", groupSummary(group).text);
+    const info = element("div", "chapter-copy");
+    info.append(title, summary);
+    const details = element("a", "chapter-details", "Details \u203A");
+    details.href = "#" + group.id;
+    details.setAttribute("aria-label", group.title + " details and mechanics");
+    header.append(info, details);
+    const grid = element("div", "chapter-levels");
+    for (const [index, config] of group.levels.entries()) {
+      const card = element("a", "level-tile");
+      const best = progress.best(config), medal = medalFor(config, best);
+      card.href = levelHref(config);
+      card.dataset.level = selectionKey(config);
+      card.dataset.medal = medal ?? "none";
+      if (config === level) card.setAttribute("aria-current", "true");
+      card.setAttribute("aria-label", capitalize(config.title) + ", " + bestLabel(config));
+      card.title = capitalize(config.title) + " \xB7 " + mechanicTags(config).join(" \xB7 ") + " \xB7 " + bestLabel(config);
+      card.append(element("strong", null, String(group.start + index)), element("span", "tile-medal", medal ? capitalize(medal) : "\u2013"));
+      grid.append(card);
+    }
+    section.append(header, grid);
+    return section;
+  }
   function chapterCard(group) {
     const button = element("button", "chapter-card");
     button.type = "button";
@@ -2666,14 +2787,20 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       const heading = element("h2", "catalog-heading", "Chapters");
       heading.tabIndex = -1;
       const groups = catalogGroups();
-      const grid2 = element("div", "chapter-grid");
-      grid2.append(...groups.filter((g) => g.start !== void 0).map(chapterCard));
+      const grid2 = element("div", "chapter-overviews");
+      grid2.append(...groups.filter((g) => g.start !== void 0).map(chapterOverview));
       const labHeading = element("h2", "catalog-lab-heading", "Extra puzzles");
       const extras = element("div", "chapter-grid extra-chapters");
       extras.append(...groups.filter((g) => g.start === void 0).map(chapterCard));
       const creatorCard = element("button", "chapter-card creator-card");
       creatorCard.type = "button";
-      creatorCard.append(element("span", "chapter-number", "\u270E"), element("strong", null, "Level creator"), element("span", "chapter-description", "Design and play your own levels \u203A"));
+      const creatorNumber = element("span", "chapter-number", "\u270E");
+      creatorNumber.setAttribute("aria-hidden", "true");
+      const creatorCopy = element("div", "chapter-copy");
+      creatorCopy.append(element("strong", null, "Level creator"), element("span", "chapter-description", "Design and play your own levels"));
+      const creatorChevron = element("span", "chapter-chevron", "\u203A");
+      creatorChevron.setAttribute("aria-hidden", "true");
+      creatorCard.append(creatorNumber, creatorCopy, creatorChevron);
       creatorCard.addEventListener("click", () => openScreen("creator"));
       extras.append(creatorCard);
       root.replaceChildren(heading, grid2, labHeading, extras);
@@ -2712,6 +2839,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     return title;
   }
   function renderRoute(initial = false) {
+    closeSettings();
+    if ($2("solution-confirm").open) $2("solution-confirm").close();
     const route = catalogRoute(location.hash);
     const path = location.hash.slice(1);
     $2("creator-screen").hidden = true;
@@ -2753,6 +2882,26 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       document.title = route.group ? "Cascade \u2014 " + route.group.title : "Cascade \u2014 Chapters";
     }
     window.scrollTo(0, 0);
+  }
+  function renderLevelNav() {
+    const adjacent2 = customPlay ? { previous: null, next: null } : neighborsOf(level);
+    for (const nav of [$2("level-nav-top"), $2("level-nav-end")]) {
+      nav.hidden = !adjacent2.previous && !adjacent2.next;
+      for (const link of nav.querySelectorAll("[data-step]")) {
+        const target = adjacent2[link.dataset.step], previous = link.dataset.step === "previous";
+        const direction = previous ? "Previous" : "Next";
+        if (!target) {
+          link.hidden = true;
+          link.removeAttribute("href");
+          continue;
+        }
+        link.hidden = false;
+        link.href = levelHref(target);
+        link.setAttribute("aria-label", direction + ": " + capitalize(target.title));
+        link.title = direction + ": " + capitalize(target.title);
+        if (nav.id === "level-nav-end") link.textContent = (previous ? "\u2039 " : "") + capitalize(target.title) + (previous ? "" : " \u203A");
+      }
+    }
   }
   function renderMedals() {
     const best = progress.best(level);
@@ -3010,8 +3159,10 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     return reasons.join(". ") + ". Reset to try again.";
   }
   var delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  var pause = () => delay(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+  var reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var pause = () => delay(reducedMotion() ? 0 : settings.duration(180));
   function renderReplayControls() {
+    $2("game-screen").dataset.replay = String(Boolean(replay));
     $2("play-solution").hidden = Boolean(replay) || !level?.solution;
     $2("solution-note").hidden = !level?.solution;
     $2("creator-save-key").hidden = !(customPlay && !replay && state && solved(state) && playedPath.length === state.moves);
@@ -3021,17 +3172,17 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     $2("replay-pause").textContent = replay?.paused ? "Resume" : "Pause";
   }
   async function replayWait(token, ms) {
-    let remaining = ms;
-    while (token === turn && replay && remaining > 0) {
-      const slice = Math.min(50, remaining);
+    let remaining = settings.duration(ms, true);
+    while (token === turn && replay && (remaining > 0 || replay.paused)) {
+      const slice = remaining > 0 ? Math.min(50, remaining) : 50;
       await delay(slice);
       if (token !== turn || !replay) return false;
-      if (!replay.paused) remaining -= slice;
+      if (!replay.paused) remaining = Math.max(0, remaining - slice);
     }
     return token === turn && Boolean(replay);
   }
-  function replayUsesMotion() {
-    return !matchMedia("(prefers-reduced-motion: reduce)").matches && typeof Element.prototype.animate === "function";
+  function replayUsesMotion(replayMode = true) {
+    return !reducedMotion() && settings.duration(100, replayMode) > 0 && typeof Element.prototype.animate === "function";
   }
   function pieceAt(view, cell) {
     const frost = view.frostedCells ? new Set(view.frostedCells) : void 0;
@@ -3044,7 +3195,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     };
   }
   async function replayMotion(token, options, replayMode = true) {
-    const batch = playReplayBatch({ board: $2("board"), cells, width: level.width, entries: [], ...options });
+    const batch = playReplayBatch({ board: $2("board"), cells, width: level.width, entries: [], ...options, duration: settings.duration(options.duration, replayMode) });
     activeMotion = batch;
     batch.setPaused(Boolean(replay?.paused));
     await batch.finished;
@@ -3073,10 +3224,14 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     return animateSwapPieces(result, pair, token, true);
   }
   async function animateReplayWave(wave, token, replayMode = true) {
-    if (!replayUsesMotion()) {
-      if (!await replayWait(token, REPLAY_PHASE)) return false;
+    if (!replayUsesMotion(replayMode)) {
+      const wait = replayMode ? () => replayWait(token, REPLAY_PHASE) : async () => {
+        await pause();
+        return token === turn;
+      };
+      if (!await wait()) return false;
       draw(wave.after);
-      return replayWait(token, REPLAY_PHASE);
+      return wait();
     }
     const cleared = [...wave.hits].map((to) => ({ to, ...pieceAt(wave.before, to) }));
     const impacts = [...wave.impactSources ?? []].map((to) => ({ to, impact: true, ...pieceAt(wave.before, to) }));
@@ -3102,9 +3257,9 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     }, replayMode);
   }
   async function animateTransport(wave, token, replayMode) {
-    if (!replayUsesMotion()) {
+    if (!replayUsesMotion(replayMode)) {
       const wait = replayMode ? () => replayWait(token, REPLAY_PHASE) : async () => {
-        await delay(280);
+        await delay(settings.duration(280));
         return token === turn;
       };
       if (!await wait()) return false;
@@ -3126,7 +3281,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       if (wave.kind === "thaw") {
         say(prefix + "Warmth melts the frost.");
         draw(wave.before);
-        if (replayUsesMotion()) {
+        if (replayUsesMotion(replayMode)) {
           if (!await replayMotion(token, {
             kind: "thaw",
             duration: 600,
@@ -3135,7 +3290,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
           }, replayMode)) return false;
         } else if (replayMode && !await replayWait(token, REPLAY_PHASE)) return false;
         draw(wave.after);
-        if (replayMode && !replayUsesMotion() && !await replayWait(token, REPLAY_PHASE)) return false;
+        if (replayMode && !replayUsesMotion(replayMode) && !await replayWait(token, REPLAY_PHASE)) return false;
         continue;
       }
       if (wave.kind === "track" || wave.kind === "portal") {
@@ -3147,7 +3302,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       cascade++;
       say(wave.kind === "well" ? prefix + "Wishwell receives " + wave.offered + "." : prefix + "Cascade " + cascade + (result.unresolved ? " / ?" : " of " + result.waveCount) + (wave.kind === "impact" ? " \xB7 heavy impact" : ""));
       draw(wave.before, wave.hits, wave.targetHits, wave.impactSources);
-      if (replayMode || (wave.kind === "well" || hasWater(level)) && replayUsesMotion()) {
+      if (replayMode || (wave.kind === "well" || hasWater(level)) && replayUsesMotion(replayMode)) {
         if (!await animateReplayWave(wave, token, replayMode)) return false;
       } else {
         await pause();
@@ -3251,6 +3406,8 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     const group = catalogGroups().find((group2) => group2.levels.includes(level));
     $2("level-group").textContent = level.proposedFor ? "Test \xB7 Alternative for level " + level.proposedFor : group?.title ?? "Creator \xB7 Playtest";
     document.title = "Cascade \u2014 " + level.title;
+    $2("levels-open").textContent = customPlay ? "\u2190 Creator" : "\u2190 Levels";
+    renderLevelNav();
     const instructions = [];
     const layers = level.targets.some((t) => t.mode !== "nearby");
     const bubbles = level.targets.some((t) => t.mode === "nearby");
@@ -3318,7 +3475,7 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     renderReplayControls();
     if (result.swapState) {
       say("Swap pad: no match required.");
-      if (replayUsesMotion()) {
+      if (replayUsesMotion(false)) {
         if (!await animateSwapPieces(result, pair, token, false)) return;
       } else {
         draw(result.swapState);
@@ -3402,6 +3559,30 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
       playSolution();
     }
   }
+  function updateSpeedStyle() {
+    document.documentElement.style.setProperty("--move-transition", settings.duration(120) + "ms");
+    document.documentElement.style.setProperty("--replay-transition", settings.duration(120, true) + "ms");
+  }
+  function closeSettings() {
+    const dialog = $2("settings-dialog");
+    if (dialog.open) dialog.close();
+  }
+  function openSettings() {
+    const dialog = $2("settings-dialog");
+    if (dialog.open) return;
+    $2("move-speed").value = settings.get("move");
+    $2("replay-speed").value = settings.get("replay");
+    dialog.showModal();
+  }
+  for (const button of document.querySelectorAll(".settings-open")) button.addEventListener("click", openSettings);
+  $2("settings-close").addEventListener("click", closeSettings);
+  for (const [id, key] of [["move-speed", "move"], ["replay-speed", "replay"]]) {
+    $2(id).addEventListener("change", () => {
+      settings.set(key, $2(id).value);
+      updateSpeedStyle();
+    });
+  }
+  updateSpeedStyle();
   var editor = createEditor(storage, (config) => {
     customConfig = config;
     openScreen("creator-play");
@@ -3413,7 +3594,10 @@ main[data-large=true] :is(.board,.queues){min-width:var(--board-min)}
     if (customPlay) {
       customConfig = null;
       openScreen("creator");
-    } else openScreen(catalogGroups().find((g) => g.levels.includes(level)).id);
+    } else {
+      const group = catalogGroups().find((g) => g.levels.includes(level));
+      openScreen(group?.start === void 0 ? group?.id ?? "" : "");
+    }
   });
   $2("creator-save-key").addEventListener("click", () => {
     try {

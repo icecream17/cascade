@@ -10,8 +10,10 @@
 <body>
 <main id="game-screen" hidden>
   <header>
-    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span></div>
-    <h1 id="level-title" tabindex="-1">Cascade</h1>
+    <div class="level-picker"><button type="button" id="levels-open">← Levels</button><span class="level-kicker" id="level-group"></span><button type="button" class="settings-open" aria-label="Settings" title="Settings">⚙︎</button></div>
+    <div class="level-heading"><h1 id="level-title" tabindex="-1">Cascade</h1>
+      <nav id="level-nav-top" class="level-nav-top" aria-label="Adjacent levels" hidden><a data-step="previous" aria-label="Previous level">‹</a><a data-step="next" aria-label="Next level">›</a></nav>
+    </div>
     <p id="instructions"></p>
     <aside id="special-rules" aria-label="Special rules" hidden></aside>
     <p id="swap-rule" class="sub">Swap up/down/left/right. Normal matches: 3+ in a row or column. Invalid swaps don't count.</p>
@@ -38,12 +40,13 @@
   <p id="solution-note" class="sub">Solution replay starts from reset and does not earn medals.</p>
   <div class="medals" id="medals" aria-label="Medal move limits"></div>
   <div id="best" role="status"></div>
+  <nav id="level-nav-end" class="level-nav-end" aria-label="Keep playing" hidden><a data-step="previous"></a><a data-step="next"></a></nav>
   </div>
 </main>
 <section id="level-catalog" aria-label="Level selection">
   <div class="catalog-header">
     <div class="catalog-brand"><span class="catalog-logo" aria-hidden="true"><span class="shape" data-kind="circle"></span><span class="shape" data-kind="square"></span><span class="shape" data-kind="triangle"></span><span class="shape" data-kind="star"></span></span><h1>Cascade</h1></div>
-    <span class="catalog-unlocked">All levels unlocked</span>
+    <div class="catalog-header-actions"><span class="catalog-unlocked">All levels unlocked</span><button type="button" class="settings-open" aria-label="Settings" title="Settings">⚙︎</button></div>
   </div>
   <div id="catalog-content"></div>
 </section>
@@ -90,6 +93,15 @@
     <div class="creator-actions"><button id="creator-export" type="button">Export JSON</button><button id="creator-copy" type="button">Copy JSON</button><button id="creator-import" type="button">Import JSON</button></div>
   </details>
 </section>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <label for="move-speed">Move animations</label>
+  <select id="move-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select>
+  <label for="replay-speed">Solution replay animations</label>
+  <select id="replay-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option><option value="instant">Instant</option></select>
+  <p class="sub">Saved on this device. Replay is slower than regular play by default. Reduced-motion preferences are respected.</p>
+  <div class="actions"><button type="button" id="settings-close">Done</button></div>
+</dialog>
 <dialog id="solution-confirm" aria-labelledby="solution-confirm-title" aria-describedby="solution-confirm-text">
   <h2 id="solution-confirm-title">Reveal the solution?</h2>
   <p id="solution-confirm-text">This starts over and plays the moves that solve the puzzle. It won’t earn a medal.</p>

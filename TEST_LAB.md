@@ -199,6 +199,16 @@ and local tactical decisions rather than one twenty-move mental calculation.
 Gold remains best known; generous recovery, undo and replay speed become
 especially valuable, while short gems remain a useful contrast.
 
+Steven favors more distinct shapes to limit opaque cascades and carefully
+placed interacting features, not simply more layers. A provisional first
+experiment might be 6×7 or 8×8 with six shapes: one legible macro plan, local
+tactical choices, and an alternate route to silver. Different design concepts
+include a track/warmth/portal switchyard, scarce heavy-piece allocation,
+a final-state mosaic, opening glass edges in a deliberate order, balancing
+or avoiding goals, and linked halves. These are not implemented or approved
+rules. Human-written text-only story interludes are under consideration,
+not an implementation decision.
+
 ### Runaway cascade diagnostic
 
 The 8×8 Runaway cascade test uses the normal seed 2, circle/heart/trapezoid,

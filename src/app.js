@@ -1,7 +1,8 @@
 import {UNRESOLVED_PREVIEW,createGame, validateLevel, adjacent, solved, failed, medalFor, frostExposed, cargoCannotRise, collectionClearsAtLeastThree, portalPairs} from './engine.js';
-import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags} from './catalog.js';
+import {ALL_LEVELS,selectionKey,catalogGroups,catalogRoute,mechanicTags,neighborsOf} from './catalog.js';
 import {createEditor} from './creator.js';
 import {createProgress} from './progress.js';
+import {createSettings} from './settings.js';
 import {playReplayBatch} from './replay-motion.js';
 import {hasWater,isUnderwater,refillSource,settlingTracks} from './geometry.js';
 
@@ -12,6 +13,7 @@ const PREVIEW = 9;
 let storage;
 try { storage = window.localStorage; } catch {}
 const progress = createProgress(storage, ALL_LEVELS);
+const settings = createSettings(storage);
 
 const ids = new Set();
 for (const config of ALL_LEVELS) {
@@ -58,6 +60,35 @@ function openScreen(path) {
   if(window.location.hash===hash) renderRoute();
   else window.location.hash=hash;
 }
+const levelHref = config => '#level='+encodeURIComponent(selectionKey(config));
+function chapterOverview(group) {
+  const section=element('section','chapter-overview');
+  section.dataset.group=group.id;
+  const header=element('div','chapter-overview-header');
+  const title=element('h3',null,group.title);
+  const summary=element('span','chapter-progress',groupSummary(group).text);
+  const info=element('div','chapter-copy');
+  info.append(title,summary);
+  const details=element('a','chapter-details','Details ›');
+  details.href='#'+group.id;
+  details.setAttribute('aria-label',group.title+' details and mechanics');
+  header.append(info,details);
+  const grid=element('div','chapter-levels');
+  for(const [index,config] of group.levels.entries()) {
+    const card=element('a','level-tile');
+    const best=progress.best(config),medal=medalFor(config,best);
+    card.href=levelHref(config);
+    card.dataset.level=selectionKey(config);
+    card.dataset.medal=medal??'none';
+    if(config===level) card.setAttribute('aria-current','true');
+    card.setAttribute('aria-label',capitalize(config.title)+', '+bestLabel(config));
+    card.title=capitalize(config.title)+' · '+mechanicTags(config).join(' · ')+' · '+bestLabel(config);
+    card.append(element('strong',null,String(group.start+index)),element('span','tile-medal',medal?capitalize(medal):'–'));
+    grid.append(card);
+  }
+  section.append(header,grid);
+  return section;
+}
 function chapterCard(group) {
   const button=element('button','chapter-card');
   button.type='button';
@@ -83,12 +114,17 @@ function renderCatalog(group) {
     const heading=element('h2','catalog-heading','Chapters');
     heading.tabIndex=-1;
     const groups=catalogGroups();
-    const grid=element('div','chapter-grid');
-    grid.append(...groups.filter(g=>g.start!==undefined).map(chapterCard));
+    const grid=element('div','chapter-overviews');
+    grid.append(...groups.filter(g=>g.start!==undefined).map(chapterOverview));
     const labHeading=element('h2','catalog-lab-heading','Extra puzzles');
     const extras=element('div','chapter-grid extra-chapters');
     extras.append(...groups.filter(g=>g.start===undefined).map(chapterCard));
-    const creatorCard=element('button','chapter-card creator-card');creatorCard.type='button';creatorCard.append(element('span','chapter-number','✎'),element('strong',null,'Level creator'),element('span','chapter-description','Design and play your own levels ›'));creatorCard.addEventListener('click',()=>openScreen('creator'));extras.append(creatorCard);
+    const creatorCard=element('button','chapter-card creator-card');creatorCard.type='button';
+    const creatorNumber=element('span','chapter-number','✎');creatorNumber.setAttribute('aria-hidden','true');
+    const creatorCopy=element('div','chapter-copy');creatorCopy.append(element('strong',null,'Level creator'),element('span','chapter-description','Design and play your own levels'));
+    const creatorChevron=element('span','chapter-chevron','›');creatorChevron.setAttribute('aria-hidden','true');
+    creatorCard.append(creatorNumber,creatorCopy,creatorChevron);
+    creatorCard.addEventListener('click',()=>openScreen('creator'));extras.append(creatorCard);
     root.replaceChildren(heading,grid,labHeading,extras);
     return heading;
   }
@@ -118,6 +154,8 @@ function renderCatalog(group) {
   return title;
 }
 function renderRoute(initial=false) {
+  closeSettings();
+  if($('solution-confirm').open)$('solution-confirm').close();
   const route=catalogRoute(location.hash);
   const path=location.hash.slice(1);
   $('creator-screen').hidden=true;
@@ -149,6 +187,26 @@ function renderRoute(initial=false) {
     document.title=route.group?'Cascade — '+route.group.title:'Cascade — Chapters';
   }
   window.scrollTo(0,0);
+}
+function renderLevelNav() {
+  const adjacent=customPlay?{previous:null,next:null}:neighborsOf(level);
+  for(const nav of [$('level-nav-top'),$('level-nav-end')]){
+    nav.hidden=!adjacent.previous&&!adjacent.next;
+    for(const link of nav.querySelectorAll('[data-step]')){
+      const target=adjacent[link.dataset.step],previous=link.dataset.step==='previous';
+      const direction=previous?'Previous':'Next';
+      if(!target){
+        link.hidden=true;
+        link.removeAttribute('href');
+        continue;
+      }
+      link.hidden=false;
+      link.href=levelHref(target);
+      link.setAttribute('aria-label',direction+': '+capitalize(target.title));
+      link.title=direction+': '+capitalize(target.title);
+      if(nav.id==='level-nav-end')link.textContent=(previous?'‹ ':'')+capitalize(target.title)+(previous?'':' ›');
+    }
+  }
 }
 function renderMedals() {
   const best = progress.best(level);
@@ -416,8 +474,10 @@ function failureMessage() {
   return reasons.join('. ') + '. Reset to try again.';
 }
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms));
-const pause = () => delay(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180);
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pause = () => delay(reducedMotion() ? 0 : settings.duration(180));
 function renderReplayControls() {
+  $('game-screen').dataset.replay=String(Boolean(replay));
   $('play-solution').hidden = Boolean(replay)||!level?.solution;
   $('solution-note').hidden = !level?.solution;
   $('creator-save-key').hidden = !(customPlay && !replay && state && solved(state) && playedPath.length===state.moves);
@@ -429,17 +489,17 @@ function renderReplayControls() {
 // Reduced motion keeps static states visible long enough to understand
 // the solution. A normal replay instead advances on animation completion.
 async function replayWait(token,ms) {
-  let remaining = ms;
-  while (token === turn && replay && remaining > 0) {
-    const slice = Math.min(50,remaining);
+  let remaining = settings.duration(ms,true);
+  while (token === turn && replay && (remaining > 0 || replay.paused)) {
+    const slice = remaining > 0 ? Math.min(50,remaining) : 50;
     await delay(slice);
     if (token !== turn || !replay) return false;
-    if (!replay.paused) remaining -= slice;
+    if (!replay.paused) remaining = Math.max(0,remaining-slice);
   }
   return token === turn && Boolean(replay);
 }
-function replayUsesMotion() {
-  return !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof Element.prototype.animate === 'function';
+function replayUsesMotion(replayMode = true) {
+  return !reducedMotion() && settings.duration(100,replayMode)>0 && typeof Element.prototype.animate === 'function';
 }
 function pieceAt(view,cell) {
   const frost = view.frostedCells ? new Set(view.frostedCells) : undefined;
@@ -448,7 +508,7 @@ function pieceAt(view,cell) {
     frost:frosted,trapped:frosted && !frostExposed(level,frost,cell)};
 }
 async function replayMotion(token, options, replayMode = true) {
-  const batch = playReplayBatch({board:$('board'),cells,width:level.width,entries:[],...options});
+  const batch = playReplayBatch({board:$('board'),cells,width:level.width,entries:[],...options,duration:settings.duration(options.duration,replayMode)});
   activeMotion = batch;
   batch.setPaused(Boolean(replay?.paused));
   await batch.finished;
@@ -479,10 +539,11 @@ async function animateReplaySwap(result, pair, token) {
   return animateSwapPieces(result,pair,token,true);
 }
 async function animateReplayWave(wave, token, replayMode = true) {
-  if (!replayUsesMotion()) {
-    if (!await replayWait(token,REPLAY_PHASE)) return false;
+  if (!replayUsesMotion(replayMode)) {
+    const wait=replayMode?()=>replayWait(token,REPLAY_PHASE):async()=>{await pause();return token===turn;};
+    if (!await wait()) return false;
     draw(wave.after);
-    return replayWait(token,REPLAY_PHASE);
+    return wait();
   }
   const cleared = [...wave.hits].map(to => ({to,...pieceAt(wave.before,to)}));
   const impacts = [...(wave.impactSources ?? [])].map(to => ({to,impact:true,...pieceAt(wave.before,to)}));
@@ -504,9 +565,9 @@ async function animateReplayWave(wave, token, replayMode = true) {
 }
 // Tracks and portals transport identities rather than falling.
 async function animateTransport(wave,token,replayMode) {
-  if (!replayUsesMotion()) {
+  if (!replayUsesMotion(replayMode)) {
     const wait = replayMode ? ()=>replayWait(token,REPLAY_PHASE) :
-      async ()=>{await delay(280);return token===turn;};
+      async ()=>{await delay(settings.duration(280));return token===turn;};
     if (!await wait()) return false;
     draw(wave.after);
     return wait();
@@ -525,13 +586,13 @@ async function animateWaves(result,token,replayMode = false) {
     if (wave.kind === 'thaw') {
       say(prefix+'Warmth melts the frost.');
       draw(wave.before);
-      if (replayUsesMotion()) {
+      if (replayUsesMotion(replayMode)) {
         if (!await replayMotion(token,{kind:'thaw',duration:600,
           entries:wave.thawed.map(to=>({to,...pieceAt(wave.before,to)})),
           hidden:wave.thawed},replayMode)) return false;
       } else if(replayMode && !await replayWait(token,REPLAY_PHASE)) return false;
       draw(wave.after);
-      if(replayMode&&!replayUsesMotion()&&!await replayWait(token,REPLAY_PHASE))return false;
+      if(replayMode&&!replayUsesMotion(replayMode)&&!await replayWait(token,REPLAY_PHASE))return false;
       continue;
     }
     if (wave.kind === 'track' || wave.kind === 'portal') {
@@ -544,7 +605,7 @@ async function animateWaves(result,token,replayMode = false) {
     say(wave.kind === 'well' ? prefix+'Wishwell receives '+wave.offered+'.' :
       prefix+'Cascade '+cascade+(result.unresolved?' / ?':' of '+result.waveCount)+(wave.kind === 'impact' ? ' · heavy impact' : ''));
     draw(wave.before,wave.hits,wave.targetHits,wave.impactSources);
-    if (replayMode || ((wave.kind === 'well' || hasWater(level)) && replayUsesMotion())) {
+    if (replayMode || ((wave.kind === 'well' || hasWater(level)) && replayUsesMotion(replayMode))) {
       if (!await animateReplayWave(wave,token,replayMode)) return false;
     } else {
       await pause();
@@ -652,6 +713,8 @@ function selectLevel(id) {
   const group=catalogGroups().find(group=>group.levels.includes(level));
   $('level-group').textContent=level.proposedFor ? 'Test · Alternative for level '+level.proposedFor : group?.title ?? 'Creator · Playtest';
   document.title = 'Cascade — ' + level.title;
+  $('levels-open').textContent=customPlay?'← Creator':'← Levels';
+  renderLevelNav();
   const instructions = [];
   const layers = level.targets.some(t=>t.mode !== 'nearby');
   const bubbles = level.targets.some(t=>t.mode === 'nearby');
@@ -725,7 +788,7 @@ async function choose(i) {
   renderReplayControls();
   if (result.swapState) {
     say('Swap pad: no match required.');
-    if (replayUsesMotion()) {
+    if (replayUsesMotion(false)) {
       if (!await animateSwapPieces(result,pair,token,false)) return;
     } else {
       draw(result.swapState);
@@ -814,8 +877,32 @@ function requestSolution() {
     playSolution();
   }
 }
+function updateSpeedStyle(){
+  // CSS clears use the regular speed, while animated replay batches carry
+  // their own durations. Reduced motion still disables CSS transitions.
+  document.documentElement.style.setProperty('--move-transition',settings.duration(120)+'ms');
+  // During replay use its setting for the static clear frames too.
+  document.documentElement.style.setProperty('--replay-transition',settings.duration(120,true)+'ms');
+}
+function closeSettings(){
+  const dialog=$('settings-dialog');
+  if(dialog.open)dialog.close();
+}
+function openSettings(){
+  const dialog=$('settings-dialog');
+  if(dialog.open)return;
+  $('move-speed').value=settings.get('move');
+  $('replay-speed').value=settings.get('replay');
+  dialog.showModal();
+}
+for(const button of document.querySelectorAll('.settings-open'))button.addEventListener('click',openSettings);
+$('settings-close').addEventListener('click',closeSettings);
+for(const [id,key] of [['move-speed','move'],['replay-speed','replay']]){
+  $(id).addEventListener('change',()=>{settings.set(key,$(id).value);updateSpeedStyle();});
+}
+updateSpeedStyle();
 const editor=createEditor(storage,config=>{customConfig=config;openScreen('creator-play');},()=>{customConfig=null;openScreen('');});
-$('levels-open').addEventListener('click',()=>{if(customPlay){customConfig=null;openScreen('creator');}else openScreen(catalogGroups().find(g=>g.levels.includes(level)).id);});
+$('levels-open').addEventListener('click',()=>{if(customPlay){customConfig=null;openScreen('creator');}else {const group=catalogGroups().find(g=>g.levels.includes(level));openScreen(group?.start===undefined?(group?.id??''):'');}});
 $('creator-save-key').addEventListener('click',()=>{
   try{customConfig=editor.capture(level,playedPath);level=customConfig;game=createGame(level,{allowDraft:true});renderMedals();renderReplayControls();say('Winning key saved to your local draft. Return to creator to export JSON.');}catch(e){say(e.message);}
 });
