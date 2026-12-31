@@ -569,3 +569,26 @@ short and level-specific. Alternatives, archive and creator use
 contextual rule focuses, never pretend to be first campaign encounters.
 The selected reference stays compact until the player opens it, resets
 only on level navigation, and never changes size in response to a move.
+
+### Mixed buoyancy is an actual mechanic, not just a different gravity sign
+
+The interesting proposed consequence is a sinking trapezoid blocking
+the bottom source while empty space remains above it. Do not implement a
+fully packed water board by sorting heavy and light pieces through each
+other; that removes the effect. Provisional idea to revisit: settle
+existing survivors into adjacent gaps without swapping; upward floating
+takes first claim on contested cells, and sinking follows. The water
+surface may absorb the force; no crushing at/below the waterline.
+A sinking piece at the bottom can block the refill inlet rather than
+letting new pieces phase through it.
+
+This needs precise decisions before a level: whether empty tiles are
+swappable (ordinary match-required moves may not be sufficient), how
+bottom-source openings admit one refill at a time, whether blocked
+holes persist into the next move, whether an air-to-water transition
+ever crushes, and how animation/replay records the same identity
+trajectories. Matching should ignore empty cells; refill counts cannot
+assume every clear introduces one new piece. Audit solver heuristics,
+dead-state detection and creator preview too. The current engine's
+fully occupied board/settling plan is deliberate, so defer the change
+until a clean bounded model and satisfying authored puzzle exist.

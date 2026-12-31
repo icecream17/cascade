@@ -122,7 +122,9 @@ test('adjacent navigation crosses campaign chapters but never collections',()=>{
 
 test('retired drop-window level preserves gold, medal identity and plain legacy link',()=>{
   const old=ARCHIVE.find(l=>l.id==='test-29');
-  assert(old);assert(!LEVELS.some(l=>l.id===old.id));assert.equal(LEVELS.at(-1).id,'test-28');
+  assert(old);assert(!LEVELS.some(l=>l.id===old.id));assert.equal(LEVELS.at(-1).id,'test-29-heavy-return');
+  assert.equal(catalogRoute('#level=test-29-heavy-return').level,LEVELS.at(-1));
+  assert.equal(LEVELS.at(-1).revision,2);
   assert.equal(old.title,'level 29 (v1)');assert.equal(old.revision,1);
   assert.equal(catalogRoute('#level=test-29').level,old);
   assert.equal(catalogRoute('#level=test-29%401').level,old);

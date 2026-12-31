@@ -279,3 +279,53 @@ puzzle in Earlier versions with the same board, ID, revision, key,
 medals and legacy link; remove it from campaign completion. Future
 track/drop experiments should isolate a legible preparation and landing
 window rather than combine a clock, protection and many distant layers.
+
+### Human play notes, Dec 31 (levels 17, 24–28 and retired 29)
+
+- **27:** planning exists, but resembles constructing a Rubik's cube face
+  rather than a strict logical puzzle. This is a different kind of agency;
+  keep build objectives as a distinct category, not a substitute for all
+  causal match puzzles.
+- **28:** frost mattered clearly, with interesting and meaningful options.
+  Environmental constraints can earn their place without every coating
+  becoming a clearing objective.
+- **17 vs old 29:** 17's smaller board and track punished mistakes mainly
+  by losing a move or two; retired 29's longer route plus protection made
+  unforeseeable cascading failures too punishing. Prefer recoverable
+  timing mistakes over a long list of catastrophic distant clear risks.
+- **24/25:** water behavior felt sensible. 24 was hard; Steven could see
+  the solution was feasible for a stronger player but couldn't find gold.
+  25 was excellent: the visible bubble hints at preparing the squares so
+  circles move the cargo one space, not two. Aim for this kind of legible
+  precision consequence, not arbitrary extra moves.
+- **1:** layers really are a new positional rule on the first level;
+  highlight it alongside matching.
+
+### Level 29 (second design): reusable heavy tool
+
+Rejected the first 1,500-seed pass with fixed opposing targets: the only
+clean reusable-heavy route was a trivial three moves, while most seeds
+were unworkable. Authored variations (206 distinct openings/pad
+combinations) produced a clear 5-move key, but initially no slower wins
+without a pad. A spare pad permitted longer routes but largely through
+quiet rearrangement. Instead, selected an authored refill-tail variation
+which preserves the gold key's actual consumed prefix and allows genuine
+slower preparation by clear moves, without pads or protection.
+
+The 5×5 board has exactly one initial heavy and no additional heavy in
+any of the first 24 refills per column. Two exact single-piece counts
+make impacts necessary; marked tiles indicate useful positions. The same
+heavy can be reused via a portal. The selected 5-move replay contains
+seven waves (peak two); alternative first-win routes in 6–9 moves
+retain the two impacts, with a different opening for 7–9. Exact distinct-state search proves
+no win in fewer than five and two winning transitions at depth five;
+removing the portal yields no win through the nine-move cap. All medal
+lengths 5/6/7/8/9 are witnessed by actual matching swaps, not deliberate
+quiet padding. Thresholds 5/7/9 remain provisional for blind human play. In 200-run
+policies, uniform random won zero, immediate heuristic won two and
+settled one-move heuristic won seven (four silver or better). This is
+a challenging arrangement, not an estimate of human difficulty.
+
+The old drop-window design stays in Earlier versions under its original
+ID and legacy link. The new design uses a different stable ID at revision
+2; its progress is independent.

@@ -264,4 +264,31 @@ export const LEVELS = [
     medals: {gold:6,silver:9,bronze:13},
     solution: [[26,32],[31,37],[25,26],[38,39],[39,40],[38,39]],
   },
+  {
+    // Reuse one visible heavy as a tool: prepare two different falls and
+    // send it between them through a portal. Authored refill prefixes
+    // preserve the intended setup and allow slower legitimate recoveries.
+    id: 'test-29-heavy-return', revision: 2, title: 'level 29',
+    width: 5, height: 5, seed: 1120,
+    shapes: ['circle','square','triangle','star','trapezoid'],
+    targets: [{cell:20,hits:1},{cell:14,hits:1}],
+    collections: [{shape:'star',count:1,mode:'exact'},{shape:'circle',count:1,mode:'exact'}],
+    portals: [{entry:4,exit:20}],
+    initialBoard: [
+      "trapezoid","square","triangle","triangle","square",
+      "star","triangle","square","square","star",
+      "square","square","circle","triangle","circle",
+      "square","triangle","square","star","triangle",
+      "star","square","circle","circle","square",
+    ],
+    refillPrefixes: [
+      ["triangle","star","star","square","triangle","square","triangle","square","square","triangle","square","star","square","triangle","square","triangle","triangle","circle","square","star","triangle","square","star","circle"],
+      ["square","star","square","square","circle","square","square","triangle","triangle","star","triangle","square","triangle","square","triangle","star","star","square","triangle","triangle","circle","star","square","square"],
+      ["star","triangle","square","circle","circle","triangle","square","square","square","circle","triangle","triangle","circle","triangle","square","square","square","square","triangle","star","square","circle","star","square"],
+      ["circle","star","triangle","circle","circle","square","triangle","triangle","circle","star","square","circle","triangle","triangle","star","triangle","square","star","triangle","triangle","triangle","triangle","star","triangle"],
+      ["square","triangle","circle","square","triangle","star","square","square","triangle","square","square","square","triangle","circle","triangle","circle","triangle","square","circle","circle","triangle","square","triangle","star"],
+    ],
+    medals: {gold:5,silver:7,bronze:9},
+    solution: [[11,12],[13,18],[5,6],[13,14],[8,13]],
+  },
 ];

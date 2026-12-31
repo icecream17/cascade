@@ -21,6 +21,8 @@ test('every campaign, experimental, archived and creator board has a contextual,
 test('first introductions follow campaign order, not visits or fixed numbering',()=>{
   const firsts={ 'test-1':'basic','test-2':'stacked-layers','test-3':'nearby','test-4':'heart','experiment-05-five':'exact-collection','test-6':'protection','test-7':'trapezoid','test-9':'delivery','frost-intro':'frost','test-14':'frozen-refills','test-16':'square','test-17':'track','test-18':'stacked-bubbles','test-20':'swap-pad','test-22':'well','test-24':'water','experiment-25-water-warmth':'warm','test-26':'portal','test-27':'pattern'};
   for(const [id,rule] of Object.entries(firsts))assert(explain(id).focus.some(r=>r.id===rule&&r.tag==='New rule'),id);
+  assert(explain('test-1').focus.some(r=>r.id==='layers'&&r.tag==='New rule'));
+  assert.deepEqual(explain('test-29-heavy-return').focus.map(r=>r.id),['trapezoid','portal']);
   const heart=byId('test-4'), other=byId('test-8');
   const reordered=[other,...LEVELS.filter(l=>l.id!==other.id)];
   assert(explanationFor(other,reordered).focus.some(r=>r.id==='heart'&&r.tag==='New rule'));

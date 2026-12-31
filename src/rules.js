@@ -77,6 +77,7 @@ const contextualFocus={
   'test-24':['frozen-refills'],
   'experiment-25-water-warmth':['delivery'],
   'test-29':['track'],
+  'test-29-heavy-return':['trapezoid','portal'],
 };
 
 export function explanationFor(config,campaign) {
@@ -97,9 +98,9 @@ export function explanationFor(config,campaign) {
     // introduction at level 1 and mundane counted totals follow heart.
     const priority=['basic','heart','water','warm','portal','track','swap-pad','pattern','square','well','frost','delivery','trapezoid','protection','exact-collection','nearby','stacked-layers','stacked-bubbles','frozen-refills','layers','collection'];
     for(const id of priority) if(newRules.some(r=>r.id===id)) {
-      // Plain layers and collection totals already appear in the objective;
-      // don't make a second highlight just to repeat a basic goal.
-      if(focus.length&&['layers','collection'].includes(id))continue;
+      // Layers are a real positional rule on their first introduction.
+      // Plain collection totals already appear in the objective.
+      if(focus.length&&id==='collection')continue;
       add(id,'New rule');
     }
   }
